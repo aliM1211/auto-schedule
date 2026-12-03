@@ -15,40 +15,32 @@ Done for v1 = I can plan my real week with it in a few minutes instead of
 doing it by hand.
 
 2. EVENT TYPES
-- Fixed event: I choose the day and time (e.g. lectures, work shifts).
-  These form the skeleton of the week.
-- Flexible event: I give the duration and how many times per week, plus
-  an optional preferred time (e.g. gym, 90 mins, 3x/week, ideally
-  6am–9am). The SYSTEM chooses the times.
+- Fixed event: same day and time every week (e.g. lectures). Saved.
+- One-off event: set day and time, this week only (e.g. this week's
+  work shifts). Not saved. Can run overnight (e.g. 22:00–06:00).
+- Flexible event: the system chooses the time (e.g. gym).
+
 
 3. FUNCTIONAL REQUIREMENTS (MoSCoW)
 Must:
 - M1 The user can add fixed events (name, day, start time, end time)
-- M2 The user can add flexible events (name, duration, times per week).
-     A preferred time window is optional.
-- M3 The system generates a timetable for the current week, placing all
-     flexible events in free slots around the fixed events, and displays it
-- M4 The user can ask for an alternative timetable, and the system
-     produces a different valid one
-- M5 Fixed events are saved to a file and reloaded the next time the
-     program runs
+- M2 The user can add flexible events (name, duration, times per week). A preferred time window is optional.
+- M3 The system generates a timetable for the current week, placing all flexible events in free slots around the fixed events, and displays it
+- M4 The user can ask for an alternative timetable, and the system produces a different valid one
+- M5 Fixed events are saved to a file and reloaded the next time the program runs
+- M6 The user can add one-off events for the current week (name, day, start time, end time), including overnight events
 
 Should:
-- S1 The system warns the user of a clash between fixed events before
-     the timetable is generated (see Alt flow 1)
-- S2 The system warns the user when there are too many events to fit into
-     the week (see Alt flow 2)
-- S3 The user can set a start and end time for their day (e.g. 7am–10pm);
-     nothing is scheduled outside it
+- S1 The system warns the user of a clash between fixed events before the timetable is generated (see Alt flow 1)
+- S2 The system warns the user when there are too many events to fit into the week (see Alt flow 2)
+- S3 The user can set a start and end time for their day (e.g. 7am–10pm); nothing is scheduled outside it
 - S4 The user can delete a single event by name
 - S5 The user can delete the entire schedule
 
 Could:
-- C1 Show the timetable live above the input area, updating as events are
-     added
+- C1 Show the timetable live above the input area, updating as events are added
 - C2 Colour-code the timetable by event type
-- C3 'Hopefuls': flexible events that are only added if there's space left
-     after everything else
+- C3 'Hopefuls': flexible events that are only added if there's space left after everything else
 - C4 Meal slots (e.g. lunch no later than 2pm)
 - C5 Export the timetable as a .ics file to import into my phone's calendar
 
