@@ -6,7 +6,8 @@ list them. 49 tests pass (4 Dec 2026). Overlapping events are still accepted
 (clash warning is S1, not built yet).
 
 ## In progress
-Review and commit Week 1.
+Week 1 committed (`dcbdb9d`). Pushing to GitHub; not yet merged into `main`.
 
 ## Next step
-Commit on `feature/fixed-events`, then agree the next phase.
+Merge into `main`, then agree the next phase. Idea to decide on: I write the
+code for the next task myself, with Claude explaining and reviewing.
