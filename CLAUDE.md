@@ -26,8 +26,6 @@ judgement and tell me what you chose and why in one line.
 
 # After each task
 - Briefly explain what you did, why, and how it changes the project
-- Where useful, compare with Java or C++ (e.g. "a Python dict is like a
-  HashMap in Java")
 - Point out anything I should look at in the code myself
 - Add a short entry to LEARNING.md: date, what was built, concepts that
   came up, anything I found hard
