@@ -1,10 +1,12 @@
 # Progress
 
 ## Status
-Restarted 2 Dec 2026 with a new plan (see PLAN.md). No code yet.
+Week 1 (M1, M5) built on `feature/fixed-events`: add fixed events, save them,
+list them. 49 tests pass (4 Dec 2026). Overlapping events are still accepted
+(clash warning is S1, not built yet).
 
 ## In progress
-Week 1 – data in, data saved (M1, M5)
+Review and commit Week 1.
 
 ## Next step
-Propose a file structure for Week 1 and wait for my OK.
+Commit on `feature/fixed-events`, then agree the next phase.
