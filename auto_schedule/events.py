@@ -1,4 +1,4 @@
-"""What a fixed event is, and which values are acceptable.
+"""What fixed and flexible events are, and which values are acceptable.
 
 Each check_* function takes the text the user typed, and either returns the
 cleaned value or raises ValueError with a message that can be shown to them.
@@ -36,6 +36,21 @@ class FixedEvent:
     day: str
     start: str
     end: str
+
+
+@dataclass(frozen=True)
+class FlexibleEvent:
+    """An activity whose day and time the program chooses.
+
+    Create these with make_flexible_event so they are checked.
+    """
+
+    name: str
+    duration: int  # minutes
+    times: int  # per week
+    window_start: str | None = None  # None means no preferred time
+    window_end: str | None = None
+    repeats: bool = False  # may happen more than once a day
 
 
 def check_name(text):
@@ -93,6 +108,56 @@ def check_end(text, start):
     return end
 
 
+def check_duration(text):
+    """A length in whole minutes, returned as a number."""
+    try:
+        minutes = int(text)
+    except ValueError:
+        raise ValueError(
+            f'"{text.strip()}" isn\'t a whole number of minutes, e.g. 90.'
+        ) from None
+    if minutes < MIN_DURATION_MINUTES:
+        raise ValueError(
+            f"An event must be at least {MIN_DURATION_MINUTES} minutes long."
+        )
+    if minutes > LAST_MINUTE:
+        raise ValueError(f"An event can't be longer than {LAST_MINUTE} minutes.")
+    return minutes
+
+
+def check_times(text):
+    """How many times a week, returned as a number."""
+    try:
+        times = int(text)
+    except ValueError:
+        raise ValueError(f'"{text.strip()}" isn\'t a whole number, e.g. 3.') from None
+    if times < 1:
+        raise ValueError("It has to be at least once a week.")
+    return times
+
+
+def check_window_start(text, duration):
+    """Start of a preferred time window for something lasting duration minutes."""
+    start = check_time(text)
+    if to_minutes(start) + duration > LAST_MINUTE:
+        raise ValueError(
+            f"Starting at {start}, {duration} minutes wouldn't finish by 23:59. "
+            "Choose an earlier time."
+        )
+    return start
+
+
+def check_window_end(text, start, duration):
+    """End of a preferred time window. The activity has to fit inside it."""
+    end = check_time(text)
+    if to_minutes(end) - to_minutes(start) < duration:
+        raise ValueError(
+            f"The window has to be at least {duration} minutes long, "
+            f"starting from {start}."
+        )
+    return end
+
+
 def make_event(name, day, start, end):
     """Check all four values and build a FixedEvent."""
     name = check_name(name)
@@ -100,6 +165,26 @@ def make_event(name, day, start, end):
     start = check_start(start)
     end = check_end(end, start)
     return FixedEvent(name, day, start, end)
+
+
+def make_flexible_event(
+    name, duration, times, window_start=None, window_end=None, repeats=False
+):
+    """Check all the values and build a FlexibleEvent."""
+    name = check_name(name)
+    # str() so that a number like 1.5 in the file is rejected, not rounded.
+    duration = check_duration(str(duration))
+    times = check_times(str(times))
+    if (window_start is None) != (window_end is None):
+        raise ValueError("A time window needs both a start and an end.")
+    if window_start is not None:
+        window_start = check_window_start(window_start, duration)
+        window_end = check_window_end(window_end, window_start, duration)
+    if not isinstance(repeats, bool):
+        raise ValueError("repeats must be true or false.")
+    if times > len(DAYS) and not repeats:
+        raise ValueError(f"{times} times a week has to repeat within a day.")
+    return FlexibleEvent(name, duration, times, window_start, window_end, repeats)
 
 
 def sort_events(events):

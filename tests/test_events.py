@@ -3,10 +3,15 @@ import pytest
 from auto_schedule.events import (
     FixedEvent,
     make_event,
+    make_flexible_event,
     check_day,
+    check_duration,
     check_name,
     check_start,
     check_time,
+    check_times,
+    check_window_end,
+    check_window_start,
     sort_events,
 )
 
@@ -50,6 +55,62 @@ def test_invalid_times(text):
 def test_am_pm_gets_its_own_message(text):
     with pytest.raises(ValueError, match="Leave off am/pm"):
         check_time(text)
+
+
+@pytest.mark.parametrize("text, minutes", [("90", 90), (" 45 ", 45), ("5", 5)])
+def test_valid_durations(text, minutes):
+    assert check_duration(text) == minutes
+
+
+@pytest.mark.parametrize("text", ["4", "0", "-30", "1.5", "abc", "", "1440"])
+def test_invalid_durations(text):
+    with pytest.raises(ValueError):
+        check_duration(text)
+
+
+@pytest.mark.parametrize("text, times", [("1", 1), (" 3 ", 3), ("10", 10)])
+def test_valid_times_per_week(text, times):
+    assert check_times(text) == times
+
+
+@pytest.mark.parametrize("text", ["0", "-1", "2.5", "abc", ""])
+def test_invalid_times_per_week(text):
+    with pytest.raises(ValueError):
+        check_times(text)
+
+
+@pytest.mark.parametrize("end", ["08:30", "12:00"])
+def test_window_long_enough(end):
+    assert check_window_end(end, "07:00", 90) == end
+
+
+@pytest.mark.parametrize("end", ["08:29", "08:00", "07:00", "06:00"])
+def test_window_too_short(end):
+    with pytest.raises(ValueError):
+        check_window_end(end, "07:00", 90)
+
+
+def test_window_start_leaves_room_to_finish():
+    assert check_window_start("22:29", 90) == "22:29"
+    with pytest.raises(ValueError):
+        check_window_start("22:30", 90)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"duration": 1.5},
+        {"times": 0},
+        {"window_start": "07:00"},  # half a window
+        {"window_start": "07:00", "window_end": "07:30"},
+        {"times": 8, "repeats": False},
+        {"repeats": "no"},
+    ],
+)
+def test_bad_flexible_event_rejected(changes):
+    values = {"name": "Gym", "duration": 60, "times": 3, **changes}
+    with pytest.raises(ValueError):
+        make_flexible_event(**values)
 
 
 def test_latest_start():

@@ -1,4 +1,4 @@
-"""Load and save fixed events as a JSON file."""
+"""Load and save events as JSON files."""
 
 import json
 import os
@@ -16,16 +16,19 @@ class StorageError(Exception):
     """The data file exists but can't be read or understood."""
 
 
-def load_events(path=DEFAULT_PATH):
-    """Return the saved events, or an empty list if nothing has been saved."""
+def load_events(path=DEFAULT_PATH, make=make_event):
+    """Return the saved events, or an empty list if nothing has been saved.
+
+    make builds one event from a saved record, checking its values.
+    """
     path = Path(path)
     try:
         text = path.read_text(encoding="utf-8")
         records = json.loads(text)
         if not isinstance(records, list):
             raise ValueError("expected a list of events")
-        # make_event re-checks the values, in case the file was edited by hand.
-        return [make_event(**record) for record in records]
+        # Values are re-checked, in case the file was edited by hand.
+        return [make(**record) for record in records]
     except FileNotFoundError:
         return []
     except (OSError, ValueError, TypeError, AttributeError) as error:
