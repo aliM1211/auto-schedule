@@ -1,11 +1,19 @@
-"""The terminal conversation: prompts, messages and the event list."""
+"""The terminal conversation: prompts, messages and the event lists."""
+
+from pathlib import Path
 
 from auto_schedule.events import (
-    make_event,
+    DAYS,
     check_day,
+    check_duration,
     check_end,
     check_name,
     check_start,
+    check_times,
+    check_window_end,
+    check_window_start,
+    make_event,
+    make_flexible_event,
     sort_events,
 )
 from auto_schedule.storage import (
@@ -37,14 +45,46 @@ def ask_choice(prompt, choices):
     return ask(prompt, check)
 
 
+def ask_yes_no(prompt):
+    """True for Y, False for N."""
+    return ask_choice(f"{prompt} (Y/N): ", ("Y", "N")) == "Y"
+
+
+def ask_times():
+    """Times per week. More than once a day on average needs a confirmation."""
+    while True:
+        times = ask("Times per week (e.g. 3): ", check_times)
+        if times <= len(DAYS):
+            return times
+        print(f"  {times} times a week means more than once on some days.")
+        if ask_yes_no("Are you sure?"):
+            return times
+
+
 def format_event(event):
     return f"{event.day:<9}  {event.start}-{event.end}  {event.name}"
 
 
-def show_events(events):
-    print("\nYour fixed events:")
-    for event in sort_events(events):
-        print(f"  {format_event(event)}")
+def format_flexible_event(event):
+    if event.window_start is None:
+        when = "any time"
+    else:
+        when = f"between {event.window_start} and {event.window_end}"
+    text = f"{event.name}: {event.duration} min, {event.times}x a week, {when}"
+    if event.repeats:
+        text += ", can repeat in a day"
+    return text
+
+
+def show_events(events, flexible_events):
+    if events:
+        print("\nYour fixed events:")
+        for event in sort_events(events):
+            print(f"  {format_event(event)}")
+    if flexible_events:
+        print("\nYour flexible events:")
+        for event in flexible_events:
+            print(f"  {format_flexible_event(event)}")
 
 
 def ask_event():
@@ -55,10 +95,35 @@ def ask_event():
     return make_event(name, day, start, end)
 
 
-def add_event(events, path):
-    """Ask for one event, then save it or throw it away."""
-    event = ask_event()
-    print(f"\n  {format_event(event)}")
+def ask_flexible_event():
+    name = ask("Name (e.g. Gym): ", check_name)
+    duration = ask("Duration in minutes (e.g. 90): ", check_duration)
+    times = ask_times()
+
+    window_start = window_end = None
+    if ask_yes_no("Any preferred time?"):
+        window_start = ask(
+            "Earliest start (HH:MM, e.g. 07:00): ",
+            lambda text: check_window_start(text, duration),
+        )
+        window_end = ask(
+            "Latest finish (HH:MM, e.g. 12:00): ",
+            lambda text: check_window_end(text, window_start, duration),
+        )
+
+    if times > len(DAYS):
+        repeats = True
+        print("This will be allowed more than once a day.")
+    else:
+        repeats = ask_yes_no("Can this happen more than once in a day?")
+
+    return make_flexible_event(
+        name, duration, times, window_start, window_end, repeats
+    )
+
+
+def add_or_discard(event, events, path):
+    """Save the new event and add it to events, or throw it away."""
     if ask_choice("Add or discard? (A/D): ", ("A", "D")) == "D":
         print("Discarded.")
         return
@@ -71,30 +136,42 @@ def add_event(events, path):
     print("Saved.")
 
 
-def main_loop(path):
+def main_loop(path, flexible_path):
     events = load_events(path)
-    if events:
-        show_events(events)
+    flexible_events = load_events(flexible_path, make_flexible_event)
+    if events or flexible_events:
+        show_events(events, flexible_events)
     else:
         print("No saved events.")
-        if ask_choice("Would you like to create a schedule? (Y/N): ", ("Y", "N")) == "N":
+        if not ask_yes_no("Would you like to create a schedule?"):
             return
-        print("Fixed events happen on the same day and time every week.")
+        print("Tip: add your fixed events first.")
 
     while True:
-        print("\n1. Add a fixed event (e.g. a lecture every Monday 09:00-11:00)")
-        print("2. Quit")
-        if ask_choice("Choose (1/2): ", ("1", "2")) == "2":
+        print("\n1. Add a fixed event (set time, e.g. a lecture Monday 09:00-11:00)")
+        print("2. Add a flexible event (the program picks the time, e.g. gym)")
+        print("3. Quit")
+        choice = ask_choice("Choose (1/2/3): ", ("1", "2", "3"))
+        if choice == "3":
             return
-        add_event(events, path)
-        if events:
-            show_events(events)
+        if choice == "1":
+            event = ask_event()
+            print(f"\n  {format_event(event)}")
+            add_or_discard(event, events, path)
+        else:
+            event = ask_flexible_event()
+            print(f"\n  {format_flexible_event(event)}")
+            add_or_discard(event, flexible_events, flexible_path)
+        show_events(events, flexible_events)
 
 
-def run(path=DEFAULT_PATH):
+def run(path=DEFAULT_PATH, flexible_path=None):
     """Run the program and return its exit code (0 means success)."""
+    if flexible_path is None:
+        # Next to the fixed events file.
+        flexible_path = Path(path).with_name("flexible_events.json")
     try:
-        main_loop(path)
+        main_loop(path, flexible_path)
     except StorageError as error:
         print(error)
         print("Fix or move that file, then run the program again. It was not changed.")

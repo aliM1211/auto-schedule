@@ -36,6 +36,9 @@ Should:
 - S3 The user can set a start and end time for their day (e.g. 7am–10pm); nothing is scheduled outside it
 - S4 The user can delete a single event by name
 - S5 The user can delete the entire schedule
+- S6 The user can change a saved fixed or flexible event
+- S7 A flexible event can have more than one preferred time window (e.g.
+  early morning or late evening); the system may use any of them
 
 Could:
 - C1 Show the timetable live above the input area, updating as events are added
@@ -43,12 +46,15 @@ Could:
 - C3 'Hopefuls': flexible events that are only added if there's space left after everything else
 - C4 Meal slots (e.g. lunch no later than 2pm)
 - C5 Export the timetable as a .ics file to import into my phone's calendar
+- C6 Preferred days for a flexible event
 
 Won't (v1):
 - App, website, calendar sync, scheduling beyond the current week
 
 4. SCHEDULING RULES
 - Every event must be at least 5 minutes long
+- The system leaves at least 45 minutes of breathing space between a flexible
+  event and any other event, so overruns don't push into the next one
 - Fixed events can never be moved by the system
 - Fixed events can never overlap
 - If a flexible event has a preferred time window, the system must place

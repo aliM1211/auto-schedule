@@ -1,13 +1,16 @@
 # Progress
 
 ## Status
-Week 1 (M1, M5) built on `feature/fixed-events`: add fixed events, save them,
-list them. 49 tests pass (4 Dec 2026). Overlapping events are still accepted
-(clash warning is S1, not built yet).
+M1 and M5 are on `main`. M2 (flexible events) is built on
+`feature/flexible-events`; 86 tests pass (13 Dec 2026). Overlapping fixed events
+are still accepted (S1, not built yet).
 
 ## In progress
-Week 1 committed (`dcbdb9d`). Pushing to GitHub; not yet merged into `main`.
+M2: try it in the terminal, then commit, push and merge.
 
 ## Next step
-Merge into `main`, then agree the next phase. Idea to decide on: I write the
-code for the next task myself, with Claude explaining and reviewing.
+Agreed order, each on a new branch: multiple time windows (S7), one-off events
+(M6), edit and delete (S4-S6), then the timetable (M3).
+
+## To do later
+Mention that I used AI (README and/or the Week 1 pull request description).

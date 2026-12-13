@@ -1,7 +1,7 @@
 import pytest
 
 from auto_schedule import cli
-from auto_schedule.events import make_event
+from auto_schedule.events import make_event, make_flexible_event
 from auto_schedule.storage import load_events, save_events
 
 
@@ -21,6 +21,20 @@ def type_in(monkeypatch):
         monkeypatch.setattr("builtins.input", fake_input)
 
     return setup
+
+
+@pytest.mark.parametrize(
+    "answers, times",
+    [
+        (["3"], 3),  # no confirmation needed
+        (["7"], 7),
+        (["10", "y"], 10),  # confirmed
+        (["10", "n", "4"], 4),  # not sure, so asked again
+    ],
+)
+def test_ask_times(type_in, answers, times):
+    type_in(*answers)
+    assert cli.ask_times() == times
 
 
 def test_declining_first_time_exits(tmp_path, type_in, capsys):
@@ -45,7 +59,7 @@ def test_add_event_with_mistakes_then_reload(tmp_path, type_in, capsys):
         "08:00",  # ends before it starts
         "11:00",
         "a",
-        "2",
+        "3",
     )
     assert cli.run(path) == 0
     assert load_events(path) == [make_event("Databases", "Monday", "09:00", "11:00")]
@@ -54,14 +68,14 @@ def test_add_event_with_mistakes_then_reload(tmp_path, type_in, capsys):
     assert "isn't a valid time" in out
     assert "at least 5 minutes" in out
 
-    type_in("2")
+    type_in("3")
     cli.run(path)
     assert "Monday     09:00-11:00  Databases" in capsys.readouterr().out
 
 
 def test_discard_saves_nothing(tmp_path, type_in):
     path = tmp_path / "events.json"
-    type_in("y", "1", "Gym", "Monday", "09:00", "10:00", "d", "2")
+    type_in("y", "1", "Gym", "Monday", "09:00", "10:00", "d", "3")
     cli.run(path)
     assert not path.exists()
 
@@ -70,7 +84,7 @@ def test_adding_keeps_earlier_events(tmp_path, type_in):
     path = tmp_path / "events.json"
     first = make_event("Maths", "Monday", "09:00", "10:00")
     save_events([first], path)
-    type_in("1", "Work", "Friday", "17:00", "21:00", "a", "2")
+    type_in("1", "Work", "Friday", "17:00", "21:00", "a", "3")
     cli.run(path)
     assert load_events(path) == [first, make_event("Work", "Friday", "17:00", "21:00")]
 
@@ -82,6 +96,33 @@ def test_damaged_file_is_not_overwritten(tmp_path, type_in, capsys):
     assert cli.run(path) == 1
     assert path.read_text(encoding="utf-8") == "oops"
     assert "Couldn't read" in capsys.readouterr().out
+
+
+def test_add_flexible_event_then_reload(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    # 08:00 is too short a window for 90 minutes, so 08:30 is asked for.
+    type_in("y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30", "n", "a", "3")
+    assert cli.run(path) == 0
+    assert load_events(flexible, make_flexible_event) == [
+        make_flexible_event("Gym", 90, 3, "07:00", "08:30")
+    ]
+    assert not path.exists()  # the fixed events file is left alone
+
+    capsys.readouterr()
+    type_in("3")
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Gym: 90 min, 3x a week, between 07:00 and 08:30" in out
+
+
+def test_more_than_seven_times_skips_repeat_question(tmp_path, type_in):
+    type_in("y", "2", "Walk", "30", "10", "y", "n", "a", "3")
+    cli.run(tmp_path / "events.json")
+    flexible = tmp_path / "flexible_events.json"
+    assert load_events(flexible, make_flexible_event) == [
+        make_flexible_event("Walk", 30, 10, repeats=True)
+    ]
 
 
 def test_input_closing_exits_cleanly(tmp_path, type_in):
