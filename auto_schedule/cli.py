@@ -1,7 +1,9 @@
 """The terminal conversation: prompts, messages and the event lists."""
 
+import shutil
 from pathlib import Path
 
+from auto_schedule.display import render_week
 from auto_schedule.events import (
     DAYS,
     check_day,
@@ -150,10 +152,16 @@ def main_loop(path, flexible_path):
     while True:
         print("\n1. Add a fixed event (set time, e.g. a lecture Monday 09:00-11:00)")
         print("2. Add a flexible event (the program picks the time, e.g. gym)")
-        print("3. Quit")
-        choice = ask_choice("Choose (1/2/3): ", ("1", "2", "3"))
-        if choice == "3":
+        print("3. Show my week (a grid of your fixed events)")
+        print("4. Quit")
+        choice = ask_choice("Choose (1/2/3/4): ", ("1", "2", "3", "4"))
+        if choice == "4":
             return
+        if choice == "3":
+            print()
+            width = shutil.get_terminal_size(fallback=(100, 24)).columns
+            print(render_week(events, width=width))
+            continue
         if choice == "1":
             event = ask_event()
             print(f"\n  {format_event(event)}")

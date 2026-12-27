@@ -12,7 +12,11 @@ checks and the confirmation, and Claude wrote the Python.
 - `None` for "no preferred time"
 
 **Found hard / asked about:** `to_minutes`, what the time window means, and
-what the commands I approve actually do.
+what the commands I approve actually do. Still unsure why several time windows
+go in a list: go through it again next session.
+
+**Git:** did the whole cycle again for M2 (`status`, `add`, `commit`, `push`,
+pull request, merge, `pull`).
 
 ## 4 Dec 2026: Week 1, fixed events (M1, M5)
 **Built:** adding fixed events from the terminal, input checking, saving to
