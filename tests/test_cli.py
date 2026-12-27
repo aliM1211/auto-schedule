@@ -163,6 +163,55 @@ def test_generate_timetable_reports_what_did_not_fit(tmp_path, type_in, capsys):
     assert "Early run: placed 0 of 2 times" in out
 
 
+def test_clash_then_change_the_times(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    maths = make_event("Maths", "Monday", "09:00", "11:00")
+    save_events([maths], path)
+    type_in("1", "Lab", "Monday", "10:00", "12:00", "c", "11:00", "12:00", "a", "4")
+    cli.run(path)
+    assert load_events(path) == [maths, make_event("Lab", "Monday", "11:00", "12:00")]
+    out = capsys.readouterr().out
+    assert "That clashes" in out and "Maths" in out
+
+
+def test_clash_then_discard(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    maths = make_event("Maths", "Monday", "09:00", "11:00")
+    save_events([maths], path)
+    type_in("1", "Maths", "Monday", "09:00", "11:00", "d", "4")  # the very same event
+    cli.run(path)
+    assert load_events(path) == [maths]
+    assert "Discarded." in capsys.readouterr().out
+
+
+def test_events_that_only_touch_are_accepted(tmp_path, type_in):
+    path = tmp_path / "events.json"
+    maths = make_event("Maths", "Monday", "09:00", "11:00")
+    save_events([maths], path)
+    type_in("1", "Lab", "Monday", "11:00", "12:00", "a", "4")
+    cli.run(path)
+    assert len(load_events(path)) == 2
+
+
+def test_flexible_name_already_taken_add_anyway(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    save_events([make_flexible_event("Gym", 60, 2)], flexible)
+    type_in("2", "gym", "y", "45", "3", "n", "n", "a", "4")
+    cli.run(path)
+    assert [e.name for e in load_events(flexible, make_flexible_event)] == ["Gym", "gym"]
+    assert "already have a flexible event" in capsys.readouterr().out
+
+
+def test_flexible_name_already_taken_choose_another(tmp_path, type_in):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    save_events([make_flexible_event("Gym", 60, 2)], flexible)
+    type_in("2", "Gym", "n", "Yoga", "45", "3", "n", "n", "a", "4")
+    cli.run(path)
+    assert [e.name for e in load_events(flexible, make_flexible_event)] == ["Gym", "Yoga"]
+
+
 def test_input_closing_exits_cleanly(tmp_path, type_in):
     type_in("y", "1", "Half-entered")
     assert cli.run(tmp_path / "events.json") == 0

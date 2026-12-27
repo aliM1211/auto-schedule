@@ -1,20 +1,17 @@
 # Progress
 
 ## Status
-M1, M2 and M5 are merged into `main`. M3 (timetable) is built on
-`feature/timetable`: the grid is committed, the scheduler is written but not
-yet committed; 121 tests pass (27 Dec 2026). Overlapping fixed events are still
-accepted (S1, not built yet).
+M1, M2, M3 and M5 are merged into `main` (the timetable works). The clash check
+(S1) is built on `feature/clash-check`; 134 tests pass (27 Dec 2026).
 
 ## In progress
-M3: try "Generate timetable" with real events, then commit stage 2, push and
-merge the branch.
+Clash check is tested and pushed on `feature/clash-check`. Still to do: open
+the pull request on GitHub and merge it, then `git switch main` and `git pull`.
 
 ## Next step
 Agreed order, one branch each:
-1. Clash check for fixed events (S1): show both events, user changes the times
-   or discards; touching events are not a clash. Also warn, with a Y/N to add
-   anyway, when a flexible event's name already exists.
+1. ~~Clash check for fixed events (S1)~~ built; flexible names already in use
+   ask "Add anyway?".
 2. One fixed event on several days (e.g. "Monday and Thursday"), same time,
    saved as one event per day.
 3. Edit and delete events (S4-S6), each occurrence on its own.

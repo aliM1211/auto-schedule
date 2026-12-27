@@ -1,5 +1,19 @@
 # Learning log
 
+## 27 Dec 2026: clash check (S1)
+**Built:** adding a fixed event that overlaps an existing one now shows both and
+asks to change the times or discard. A flexible event whose name is already
+taken asks "Add anyway?".
+
+**Concepts:**
+- Two time ranges overlap when each starts before the other ends; ranges that
+  only touch don't overlap
+- A `while` loop that repeats until the problem is gone
+- Returning `None` to mean "nothing found" / "gave up"
+- Found by using the program: it let me add the same event twice
+
+**Found hard / asked about:** (add yours)
+
 ## 27 Dec 2026: timetable grid and scheduler (M3)
 **Built:** a weekly grid drawn in the terminal (boxes, widths that follow the
 terminal), and a scheduler that places flexible events around fixed ones: most

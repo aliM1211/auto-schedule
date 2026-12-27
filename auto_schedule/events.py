@@ -192,6 +192,21 @@ def make_flexible_event(
     return FlexibleEvent(name, duration, times, window_start, window_end, repeats)
 
 
+def find_clash(new, existing):
+    """The first existing fixed event that overlaps new, or None.
+
+    Events that only touch (one ends as the other starts) don't overlap.
+    """
+    for event in existing:
+        if (
+            event.day == new.day
+            and to_minutes(new.start) < to_minutes(event.end)
+            and to_minutes(event.start) < to_minutes(new.end)
+        ):
+            return event
+    return None
+
+
 def sort_events(events):
     """Monday to Sunday, then by start time."""
     return sorted(events, key=lambda e: (DAYS.index(e.day), e.start, e.end))

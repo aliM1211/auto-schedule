@@ -12,6 +12,7 @@ from auto_schedule.events import (
     check_times,
     check_window_end,
     check_window_start,
+    find_clash,
     sort_events,
     to_minutes,
     to_time,
@@ -113,6 +114,32 @@ def test_bad_flexible_event_rejected(changes):
     values = {"name": "Gym", "duration": 60, "times": 3, **changes}
     with pytest.raises(ValueError):
         make_flexible_event(**values)
+
+
+MATHS = make_event("Maths", "Monday", "09:00", "11:00")
+
+
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        ("10:00", "12:00"),  # overlaps the end
+        ("08:00", "09:30"),  # overlaps the start
+        ("09:30", "10:00"),  # inside it
+        ("08:00", "12:00"),  # around it
+        ("09:00", "11:00"),  # exactly the same
+    ],
+)
+def test_overlapping_events_clash(start, end):
+    assert find_clash(make_event("Lab", "Monday", start, end), [MATHS]) == MATHS
+
+
+@pytest.mark.parametrize("start, end", [("11:00", "12:00"), ("08:00", "09:00")])
+def test_events_that_only_touch_do_not_clash(start, end):
+    assert find_clash(make_event("Lab", "Monday", start, end), [MATHS]) is None
+
+
+def test_the_same_time_on_another_day_does_not_clash():
+    assert find_clash(make_event("Maths", "Tuesday", "09:00", "11:00"), [MATHS]) is None
 
 
 def test_to_time_is_the_reverse_of_to_minutes():
