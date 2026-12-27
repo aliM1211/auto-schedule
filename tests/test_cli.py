@@ -59,7 +59,7 @@ def test_add_event_with_mistakes_then_reload(tmp_path, type_in, capsys):
         "08:00",  # ends before it starts
         "11:00",
         "a",
-        "3",
+        "4",
     )
     assert cli.run(path) == 0
     assert load_events(path) == [make_event("Databases", "Monday", "09:00", "11:00")]
@@ -68,14 +68,14 @@ def test_add_event_with_mistakes_then_reload(tmp_path, type_in, capsys):
     assert "isn't a valid time" in out
     assert "at least 5 minutes" in out
 
-    type_in("3")
+    type_in("4")
     cli.run(path)
     assert "Monday     09:00-11:00  Databases" in capsys.readouterr().out
 
 
 def test_discard_saves_nothing(tmp_path, type_in):
     path = tmp_path / "events.json"
-    type_in("y", "1", "Gym", "Monday", "09:00", "10:00", "d", "3")
+    type_in("y", "1", "Gym", "Monday", "09:00", "10:00", "d", "4")
     cli.run(path)
     assert not path.exists()
 
@@ -84,7 +84,7 @@ def test_adding_keeps_earlier_events(tmp_path, type_in):
     path = tmp_path / "events.json"
     first = make_event("Maths", "Monday", "09:00", "10:00")
     save_events([first], path)
-    type_in("1", "Work", "Friday", "17:00", "21:00", "a", "3")
+    type_in("1", "Work", "Friday", "17:00", "21:00", "a", "4")
     cli.run(path)
     assert load_events(path) == [first, make_event("Work", "Friday", "17:00", "21:00")]
 
@@ -102,7 +102,7 @@ def test_add_flexible_event_then_reload(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     # 08:00 is too short a window for 90 minutes, so 08:30 is asked for.
-    type_in("y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30", "n", "a", "3")
+    type_in("y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30", "n", "a", "4")
     assert cli.run(path) == 0
     assert load_events(flexible, make_flexible_event) == [
         make_flexible_event("Gym", 90, 3, "07:00", "08:30")
@@ -110,19 +110,57 @@ def test_add_flexible_event_then_reload(tmp_path, type_in, capsys):
     assert not path.exists()  # the fixed events file is left alone
 
     capsys.readouterr()
-    type_in("3")
+    type_in("4")
     cli.run(path)
     out = capsys.readouterr().out
     assert "Gym: 90 min, 3x a week, between 07:00 and 08:30" in out
 
 
 def test_more_than_seven_times_skips_repeat_question(tmp_path, type_in):
-    type_in("y", "2", "Walk", "30", "10", "y", "n", "a", "3")
+    type_in("y", "2", "Walk", "30", "10", "y", "n", "a", "4")
     cli.run(tmp_path / "events.json")
     flexible = tmp_path / "flexible_events.json"
     assert load_events(flexible, make_flexible_event) == [
         make_flexible_event("Walk", 30, 10, repeats=True)
     ]
+
+
+def test_show_my_week(tmp_path, type_in, capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "120")  # the terminal width the grid is sized for
+    path = tmp_path / "events.json"
+    save_events([make_event("Databases", "Monday", "09:00", "11:00")], path)
+    type_in("3", "4")
+    assert cli.run(path) == 0
+    out = capsys.readouterr().out
+    assert any(
+        line.startswith("09:30 |") and "Databases" in line for line in out.splitlines()
+    )
+    assert "Sunday" in out
+
+
+def test_generate_timetable_places_flexible_events(tmp_path, type_in, capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "120")
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    save_events([make_flexible_event("Gym", 60, 1)], flexible)
+    type_in("3", "4")
+    assert cli.run(path) == 0
+    out = capsys.readouterr().out
+    assert "*Gym" in out
+    assert "* marks events the program placed" in out
+    assert "didn't fit" not in out
+
+
+def test_generate_timetable_reports_what_did_not_fit(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    # A window before your day starts can't be used.
+    early = make_flexible_event("Early run", 60, 2, "05:00", "06:30")
+    save_events([early], flexible)
+    type_in("3", "4")
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Early run: placed 0 of 2 times" in out
 
 
 def test_input_closing_exits_cleanly(tmp_path, type_in):

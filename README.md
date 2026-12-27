@@ -1,8 +1,9 @@
 # auto-schedule
 
 A command-line app that plans your week around your fixed commitments.
-So far it can add fixed and flexible events and save them. It doesn't build a
-timetable yet. See PLAN.md for what's planned.
+It can add fixed and flexible events, save them, and generate a weekly timetable
+that fits the flexible events around the fixed ones. See PLAN.md for what's
+planned.
 
 ## Run
 

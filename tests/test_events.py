@@ -13,6 +13,8 @@ from auto_schedule.events import (
     check_window_end,
     check_window_start,
     sort_events,
+    to_minutes,
+    to_time,
 )
 
 
@@ -111,6 +113,13 @@ def test_bad_flexible_event_rejected(changes):
     values = {"name": "Gym", "duration": 60, "times": 3, **changes}
     with pytest.raises(ValueError):
         make_flexible_event(**values)
+
+
+def test_to_time_is_the_reverse_of_to_minutes():
+    assert to_time(0) == "00:00"
+    assert to_time(90) == "01:30"
+    assert to_time(23 * 60 + 59) == "23:59"
+    assert to_minutes(to_time(615)) == 615
 
 
 def test_latest_start():
