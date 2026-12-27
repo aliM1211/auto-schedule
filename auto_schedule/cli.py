@@ -18,6 +18,7 @@ from auto_schedule.events import (
     make_flexible_event,
     sort_events,
 )
+from auto_schedule.scheduler import schedule
 from auto_schedule.storage import (
     DEFAULT_PATH,
     StorageError,
@@ -124,6 +125,21 @@ def ask_flexible_event():
     )
 
 
+def show_timetable(events, flexible_events):
+    """Place the flexible events, draw the week, and report what didn't fit."""
+    placed, shortfalls = schedule(events, flexible_events)
+    width = shutil.get_terminal_size(fallback=(100, 24)).columns
+    print()
+    print(render_week(events, placed, width=width))
+    if placed:
+        print("\n* marks events the program placed.")
+    if shortfalls:
+        print("\nSome events didn't fit:")
+        for event, missing in shortfalls:
+            print(f"  {event.name}: placed {event.times - missing} of {event.times} times")
+        print("Try fewer times, shorter events or a wider preferred time.")
+
+
 def add_or_discard(event, events, path):
     """Save the new event and add it to events, or throw it away."""
     if ask_choice("Add or discard? (A/D): ", ("A", "D")) == "D":
@@ -152,15 +168,13 @@ def main_loop(path, flexible_path):
     while True:
         print("\n1. Add a fixed event (set time, e.g. a lecture Monday 09:00-11:00)")
         print("2. Add a flexible event (the program picks the time, e.g. gym)")
-        print("3. Show my week (a grid of your fixed events)")
+        print("3. Generate timetable (fits your flexible events around your fixed ones)")
         print("4. Quit")
         choice = ask_choice("Choose (1/2/3/4): ", ("1", "2", "3", "4"))
         if choice == "4":
             return
         if choice == "3":
-            print()
-            width = shutil.get_terminal_size(fallback=(100, 24)).columns
-            print(render_week(events, width=width))
+            show_timetable(events, flexible_events)
             continue
         if choice == "1":
             event = ask_event()

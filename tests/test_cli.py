@@ -138,6 +138,31 @@ def test_show_my_week(tmp_path, type_in, capsys, monkeypatch):
     assert "Sunday" in out
 
 
+def test_generate_timetable_places_flexible_events(tmp_path, type_in, capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "120")
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    save_events([make_flexible_event("Gym", 60, 1)], flexible)
+    type_in("3", "4")
+    assert cli.run(path) == 0
+    out = capsys.readouterr().out
+    assert "*Gym" in out
+    assert "* marks events the program placed" in out
+    assert "didn't fit" not in out
+
+
+def test_generate_timetable_reports_what_did_not_fit(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    # A window before your day starts can't be used.
+    early = make_flexible_event("Early run", 60, 2, "05:00", "06:30")
+    save_events([early], flexible)
+    type_in("3", "4")
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Early run: placed 0 of 2 times" in out
+
+
 def test_input_closing_exits_cleanly(tmp_path, type_in):
     type_in("y", "1", "Half-entered")
     assert cli.run(tmp_path / "events.json") == 0

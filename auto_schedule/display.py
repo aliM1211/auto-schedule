@@ -8,7 +8,7 @@ import math
 import textwrap
 from dataclasses import dataclass
 
-from auto_schedule.events import DAYS, to_minutes
+from auto_schedule.events import DAYS, to_minutes, to_time
 
 ROW_MINUTES = 30
 MIN_BOX_WIDTH = 10  # characters per day, including the two sides of the box
@@ -91,7 +91,7 @@ def _day_column(owners, box_width):
             rows += [blank] * height
         else:
             # The exact times, if the box is tall and wide enough for them.
-            times = f"{_clock(owner.start)}-{_clock(owner.end)}"
+            times = f"{to_time(owner.start)}-{to_time(owner.end)}"
             details = [times] if owner.show_time and height >= 2 and inner >= len(times) else []
             # Wrap the name across the box; "..." if it still doesn't fit.
             lines = textwrap.wrap(
@@ -111,10 +111,6 @@ def _day_column(owners, box_width):
         below = owners[i] if i < len(owners) else None
         edges.append(edge if above != below else blank)
     return rows, edges
-
-
-def _clock(minutes):
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
 def render_week(fixed_events, placed_events=(), width=DEFAULT_WIDTH):
@@ -152,7 +148,7 @@ def render_week(fixed_events, placed_events=(), width=DEFAULT_WIDTH):
         if edges:
             lines.append(edges)
         cells = gap.join(rows[i] for rows, _ in columns)
-        lines.append(f"{_clock(row):<5} {cells}")
+        lines.append(f"{to_time(row):<5} {cells}")
     last = edge_line(len(row_starts))
     if last:
         lines.append(last)

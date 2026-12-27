@@ -1,5 +1,20 @@
 # Learning log
 
+## 27 Dec 2026: timetable grid and scheduler (M3)
+**Built:** a weekly grid drawn in the terminal (boxes, widths that follow the
+terminal), and a scheduler that places flexible events around fixed ones: most
+free time first, a 45-minute gap, preferred windows, one per day unless allowed.
+
+**Concepts:**
+- `display.py` only turns data into text; `scheduler.py` only decides times
+- Tuples and sorting with a `key` (most free time first, then earliest day)
+- Greedy placing: do the pickiest events first, then the easier ones
+- Why a shared helper (`to_time`) beats a copy in two files
+
+**Found hard / asked about:** why the grid can't show exact edges on 30-minute
+rows, and whether to use Google Calendar instead (decided on a `.ics` export
+later).
+
 ## 13 Dec 2026: flexible events (M2)
 **Built:** adding flexible events (duration, times per week, optional time
 window, repeats in a day), saved and reloaded. I described the logic for the

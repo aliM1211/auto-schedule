@@ -87,6 +87,11 @@ def to_minutes(time):
     return int(hours) * 60 + int(minutes)
 
 
+def to_time(minutes):
+    """The reverse of to_minutes: 90 is "01:30"."""
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
 def check_start(text):
     start = check_time(text)
     # A later start would leave no valid end time on the same day.
