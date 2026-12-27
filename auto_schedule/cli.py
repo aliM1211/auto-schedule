@@ -14,6 +14,7 @@ from auto_schedule.events import (
     check_times,
     check_window_end,
     check_window_start,
+    find_clash,
     make_event,
     make_flexible_event,
     sort_events,
@@ -90,16 +91,43 @@ def show_events(events, flexible_events):
             print(f"  {format_flexible_event(event)}")
 
 
-def ask_event():
-    name = ask("Name (e.g. Maths lecture): ", check_name)
-    day = ask("Day (e.g. Monday): ", check_day)
+def ask_times_of_day():
+    """A start and an end time."""
     start = ask("Start time (HH:MM, e.g. 09:00): ", check_start)
     end = ask("End time (HH:MM, e.g. 11:00): ", lambda text: check_end(text, start))
-    return make_event(name, day, start, end)
+    return start, end
 
 
-def ask_flexible_event():
-    name = ask("Name (e.g. Gym): ", check_name)
+def ask_event(events):
+    """Ask for a fixed event. None if the user gives up on a clash."""
+    name = ask("Name (e.g. Maths lecture): ", check_name)
+    day = ask("Day (e.g. Monday): ", check_day)
+    start, end = ask_times_of_day()
+    event = make_event(name, day, start, end)
+    while clash := find_clash(event, events):
+        print("\n  That clashes with an event you already have:")
+        print(f"    {format_event(clash)}")
+        if ask_choice("Change the times or discard? (C/D): ", ("C", "D")) == "D":
+            return None
+        start, end = ask_times_of_day()
+        event = make_event(name, day, start, end)
+    return event
+
+
+def ask_flexible_name(flexible_events):
+    """A name for a flexible event; asks first if the name is already taken."""
+    taken = {event.name.casefold() for event in flexible_events}
+    while True:
+        name = ask("Name (e.g. Gym): ", check_name)
+        if name.casefold() not in taken:
+            return name
+        print(f"  You already have a flexible event called {name}.")
+        if ask_yes_no("Add anyway?"):
+            return name
+
+
+def ask_flexible_event(flexible_events):
+    name = ask_flexible_name(flexible_events)
     duration = ask("Duration in minutes (e.g. 90): ", check_duration)
     times = ask_times()
 
@@ -177,11 +205,14 @@ def main_loop(path, flexible_path):
             show_timetable(events, flexible_events)
             continue
         if choice == "1":
-            event = ask_event()
+            event = ask_event(events)
+            if event is None:
+                print("Discarded.")
+                continue
             print(f"\n  {format_event(event)}")
             add_or_discard(event, events, path)
         else:
-            event = ask_flexible_event()
+            event = ask_flexible_event(flexible_events)
             print(f"\n  {format_flexible_event(event)}")
             add_or_discard(event, flexible_events, flexible_path)
         show_events(events, flexible_events)
