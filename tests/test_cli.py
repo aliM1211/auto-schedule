@@ -59,7 +59,7 @@ def test_add_event_with_mistakes_then_reload(tmp_path, type_in, capsys):
         "08:00",  # ends before it starts
         "11:00",
         "a",
-        "4",
+        cli.QUIT,
     )
     assert cli.run(path) == 0
     assert load_events(path) == [make_event("Databases", "Monday", "09:00", "11:00")]
@@ -68,14 +68,14 @@ def test_add_event_with_mistakes_then_reload(tmp_path, type_in, capsys):
     assert "isn't a valid time" in out
     assert "at least 5 minutes" in out
 
-    type_in("4")
+    type_in(cli.QUIT)
     cli.run(path)
     assert "Monday     09:00-11:00  Databases" in capsys.readouterr().out
 
 
 def test_discard_saves_nothing(tmp_path, type_in):
     path = tmp_path / "events.json"
-    type_in("y", "1", "Gym", "Monday", "09:00", "10:00", "d", "4")
+    type_in("y", "1", "Gym", "Monday", "09:00", "10:00", "d", cli.QUIT)
     cli.run(path)
     assert not path.exists()
 
@@ -84,7 +84,7 @@ def test_adding_keeps_earlier_events(tmp_path, type_in):
     path = tmp_path / "events.json"
     first = make_event("Maths", "Monday", "09:00", "10:00")
     save_events([first], path)
-    type_in("1", "Work", "Friday", "17:00", "21:00", "a", "4")
+    type_in("1", "Work", "Friday", "17:00", "21:00", "a", cli.QUIT)
     cli.run(path)
     assert load_events(path) == [first, make_event("Work", "Friday", "17:00", "21:00")]
 
@@ -102,7 +102,7 @@ def test_add_flexible_event_then_reload(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     # 08:00 is too short a window for 90 minutes, so 08:30 is asked for.
-    type_in("y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30", "n", "a", "4")
+    type_in("y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30", "n", "a", cli.QUIT)
     assert cli.run(path) == 0
     assert load_events(flexible, make_flexible_event) == [
         make_flexible_event("Gym", 90, 3, "07:00", "08:30")
@@ -110,14 +110,14 @@ def test_add_flexible_event_then_reload(tmp_path, type_in, capsys):
     assert not path.exists()  # the fixed events file is left alone
 
     capsys.readouterr()
-    type_in("4")
+    type_in(cli.QUIT)
     cli.run(path)
     out = capsys.readouterr().out
     assert "Gym: 90 min, 3x a week, between 07:00 and 08:30" in out
 
 
 def test_more_than_seven_times_skips_repeat_question(tmp_path, type_in):
-    type_in("y", "2", "Walk", "30", "10", "y", "n", "a", "4")
+    type_in("y", "2", "Walk", "30", "10", "y", "n", "a", cli.QUIT)
     cli.run(tmp_path / "events.json")
     flexible = tmp_path / "flexible_events.json"
     assert load_events(flexible, make_flexible_event) == [
@@ -129,7 +129,7 @@ def test_show_my_week(tmp_path, type_in, capsys, monkeypatch):
     monkeypatch.setenv("COLUMNS", "120")  # the terminal width the grid is sized for
     path = tmp_path / "events.json"
     save_events([make_event("Databases", "Monday", "09:00", "11:00")], path)
-    type_in("3", "4")
+    type_in("3", cli.QUIT)
     assert cli.run(path) == 0
     out = capsys.readouterr().out
     assert any(
@@ -143,7 +143,7 @@ def test_generate_timetable_places_flexible_events(tmp_path, type_in, capsys, mo
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     save_events([make_flexible_event("Gym", 60, 1)], flexible)
-    type_in("3", "4")
+    type_in("3", cli.QUIT)
     assert cli.run(path) == 0
     out = capsys.readouterr().out
     assert "*Gym" in out
@@ -157,7 +157,7 @@ def test_generate_timetable_reports_what_did_not_fit(tmp_path, type_in, capsys):
     # A window before your day starts can't be used.
     early = make_flexible_event("Early run", 60, 2, "05:00", "06:30")
     save_events([early], flexible)
-    type_in("3", "4")
+    type_in("3", cli.QUIT)
     cli.run(path)
     out = capsys.readouterr().out
     assert "Early run: placed 0 of 2 times" in out
@@ -167,7 +167,7 @@ def test_clash_then_change_the_times(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
     maths = make_event("Maths", "Monday", "09:00", "11:00")
     save_events([maths], path)
-    type_in("1", "Lab", "Monday", "10:00", "12:00", "c", "11:00", "12:00", "a", "4")
+    type_in("1", "Lab", "Monday", "10:00", "12:00", "c", "11:00", "12:00", "a", cli.QUIT)
     cli.run(path)
     assert load_events(path) == [maths, make_event("Lab", "Monday", "11:00", "12:00")]
     out = capsys.readouterr().out
@@ -178,7 +178,7 @@ def test_clash_then_discard(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
     maths = make_event("Maths", "Monday", "09:00", "11:00")
     save_events([maths], path)
-    type_in("1", "Maths", "Monday", "09:00", "11:00", "d", "4")  # the very same event
+    type_in("1", "Maths", "Monday", "09:00", "11:00", "d", cli.QUIT)  # the very same event
     cli.run(path)
     assert load_events(path) == [maths]
     assert "Discarded." in capsys.readouterr().out
@@ -188,7 +188,7 @@ def test_events_that_only_touch_are_accepted(tmp_path, type_in):
     path = tmp_path / "events.json"
     maths = make_event("Maths", "Monday", "09:00", "11:00")
     save_events([maths], path)
-    type_in("1", "Lab", "Monday", "11:00", "12:00", "a", "4")
+    type_in("1", "Lab", "Monday", "11:00", "12:00", "a", cli.QUIT)
     cli.run(path)
     assert len(load_events(path)) == 2
 
@@ -197,7 +197,7 @@ def test_flexible_name_already_taken_add_anyway(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     save_events([make_flexible_event("Gym", 60, 2)], flexible)
-    type_in("2", "gym", "y", "45", "3", "n", "n", "a", "4")
+    type_in("2", "gym", "y", "45", "3", "n", "n", "a", cli.QUIT)
     cli.run(path)
     assert [e.name for e in load_events(flexible, make_flexible_event)] == ["Gym", "gym"]
     assert "already have a flexible event" in capsys.readouterr().out
@@ -207,14 +207,14 @@ def test_flexible_name_already_taken_choose_another(tmp_path, type_in):
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     save_events([make_flexible_event("Gym", 60, 2)], flexible)
-    type_in("2", "Gym", "n", "Yoga", "45", "3", "n", "n", "a", "4")
+    type_in("2", "Gym", "n", "Yoga", "45", "3", "n", "n", "a", cli.QUIT)
     cli.run(path)
     assert [e.name for e in load_events(flexible, make_flexible_event)] == ["Gym", "Yoga"]
 
 
 def test_one_event_on_two_days(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
-    type_in("y", "1", "Muay Thai", "Monday and Thursday", "18:00", "19:30", "a", "4")
+    type_in("y", "1", "Muay Thai", "Monday and Thursday", "18:00", "19:30", "a", cli.QUIT)
     cli.run(path)
     assert load_events(path) == [
         make_event("Muay Thai", "Monday", "18:00", "19:30"),
@@ -225,7 +225,7 @@ def test_one_event_on_two_days(tmp_path, type_in, capsys):
 
 def test_discarding_a_multi_day_event_saves_nothing(tmp_path, type_in):
     path = tmp_path / "events.json"
-    type_in("y", "1", "Muay Thai", "Monday, Thursday", "18:00", "19:30", "d", "4")
+    type_in("y", "1", "Muay Thai", "Monday, Thursday", "18:00", "19:30", "d", cli.QUIT)
     cli.run(path)
     assert not path.exists()
 
@@ -237,7 +237,7 @@ def test_clash_on_one_of_several_days(tmp_path, type_in, capsys):
     type_in(
         "1", "Muay Thai", "Monday and Thursday", "18:00", "19:30",
         "c", "19:00", "20:30",  # change the times for both days
-        "a", "4",
+        "a", cli.QUIT,
     )  # fmt: skip
     cli.run(path)
     assert load_events(path) == [
@@ -247,6 +247,51 @@ def test_clash_on_one_of_several_days(tmp_path, type_in, capsys):
     ]
     out = capsys.readouterr().out
     assert "That clashes" in out and "Thursday" in out
+
+
+def test_delete_all_empties_both_files(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    save_events(
+        [
+            make_event("Maths", "Monday", "09:00", "11:00"),
+            make_event("Work", "Friday", "17:00", "21:00"),
+        ],
+        path,
+    )
+    save_events([make_flexible_event("Gym", 60, 2)], flexible)
+    type_in("4", "y", cli.QUIT)
+    assert cli.run(path) == 0
+    assert load_events(path) == []
+    assert load_events(flexible, make_flexible_event) == []
+    out = capsys.readouterr().out
+    assert "2 fixed and 1 flexible" in out
+    assert "All events deleted." in out
+
+    # The next run starts from scratch.
+    type_in("n")
+    cli.run(path)
+    assert "No saved events." in capsys.readouterr().out
+
+
+def test_delete_all_can_be_cancelled(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    maths = make_event("Maths", "Monday", "09:00", "11:00")
+    gym = make_flexible_event("Gym", 60, 2)
+    save_events([maths], path)
+    save_events([gym], flexible)
+    type_in("4", "n", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [maths]
+    assert load_events(flexible, make_flexible_event) == [gym]
+    assert "Cancelled." in capsys.readouterr().out
+
+
+def test_delete_all_with_nothing_saved(tmp_path, type_in, capsys):
+    type_in("y", "4", cli.QUIT)
+    cli.run(tmp_path / "events.json")
+    assert "Nothing to delete." in capsys.readouterr().out
 
 
 def test_input_closing_exits_cleanly(tmp_path, type_in):
