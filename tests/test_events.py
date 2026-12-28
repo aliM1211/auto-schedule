@@ -5,6 +5,7 @@ from auto_schedule.events import (
     make_event,
     make_flexible_event,
     check_day,
+    check_days,
     check_duration,
     check_name,
     check_start,
@@ -140,6 +141,34 @@ def test_events_that_only_touch_do_not_clash(start, end):
 
 def test_the_same_time_on_another_day_does_not_clash():
     assert find_clash(make_event("Maths", "Tuesday", "09:00", "11:00"), [MATHS]) is None
+
+
+@pytest.mark.parametrize(
+    "text, days",
+    [
+        ("Monday", ["Monday"]),
+        (" friday ", ["Friday"]),
+        ("monday and thursday", ["Monday", "Thursday"]),
+        ("Monday, Thursday", ["Monday", "Thursday"]),
+        ("Monday,Thursday", ["Monday", "Thursday"]),
+        ("Monday, Tuesday and Thursday", ["Monday", "Tuesday", "Thursday"]),
+        ("Thursday and Monday", ["Thursday", "Monday"]),  # the order typed
+        ("Monday and monday", ["Monday"]),  # a repeat is ignored
+    ],
+)
+def test_several_days(text, days):
+    assert check_days(text) == days
+
+
+@pytest.mark.parametrize("text", ["", "   ", "and", ","])
+def test_no_days_rejected(text):
+    with pytest.raises(ValueError, match="at least one day"):
+        check_days(text)
+
+
+def test_a_misspelt_day_in_a_list_is_named():
+    with pytest.raises(ValueError, match="Funday"):
+        check_days("Monday and Funday")
 
 
 def test_to_time_is_the_reverse_of_to_minutes():

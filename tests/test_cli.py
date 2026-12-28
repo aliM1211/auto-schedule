@@ -212,6 +212,43 @@ def test_flexible_name_already_taken_choose_another(tmp_path, type_in):
     assert [e.name for e in load_events(flexible, make_flexible_event)] == ["Gym", "Yoga"]
 
 
+def test_one_event_on_two_days(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    type_in("y", "1", "Muay Thai", "Monday and Thursday", "18:00", "19:30", "a", "4")
+    cli.run(path)
+    assert load_events(path) == [
+        make_event("Muay Thai", "Monday", "18:00", "19:30"),
+        make_event("Muay Thai", "Thursday", "18:00", "19:30"),
+    ]
+    assert "Muay Thai: Monday and Thursday, 18:00-19:30" in capsys.readouterr().out
+
+
+def test_discarding_a_multi_day_event_saves_nothing(tmp_path, type_in):
+    path = tmp_path / "events.json"
+    type_in("y", "1", "Muay Thai", "Monday, Thursday", "18:00", "19:30", "d", "4")
+    cli.run(path)
+    assert not path.exists()
+
+
+def test_clash_on_one_of_several_days(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    maths = make_event("Maths", "Thursday", "18:00", "19:00")
+    save_events([maths], path)
+    type_in(
+        "1", "Muay Thai", "Monday and Thursday", "18:00", "19:30",
+        "c", "19:00", "20:30",  # change the times for both days
+        "a", "4",
+    )  # fmt: skip
+    cli.run(path)
+    assert load_events(path) == [
+        maths,
+        make_event("Muay Thai", "Monday", "19:00", "20:30"),
+        make_event("Muay Thai", "Thursday", "19:00", "20:30"),
+    ]
+    out = capsys.readouterr().out
+    assert "That clashes" in out and "Thursday" in out
+
+
 def test_input_closing_exits_cleanly(tmp_path, type_in):
     type_in("y", "1", "Half-entered")
     assert cli.run(tmp_path / "events.json") == 0

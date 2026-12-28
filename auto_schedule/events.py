@@ -69,6 +69,20 @@ def check_day(text):
     return day
 
 
+def check_days(text):
+    """One or more days, e.g. "Monday and Thursday", as a list without repeats."""
+    words = re.split(r",|\band\b", text, flags=re.IGNORECASE)
+    names = [word.strip() for word in words if word.strip()]
+    if not names:
+        raise ValueError("Type at least one day, e.g. Monday.")
+    days = []
+    for name in names:
+        day = check_day(name)
+        if day not in days:
+            days.append(day)
+    return days
+
+
 def check_time(text):
     time = text.strip()
     if AM_PM_PATTERN.search(time):
