@@ -1,5 +1,22 @@
 # Learning log
 
+## 28 Dec 2026: change and delete one event (S4, S6)
+**Built:** a numbered list of all events, then change or delete the one chosen.
+When changing, each question shows the current value in `[brackets]` and Enter
+keeps it. Fixed events don't clash with themselves, and a flexible event can
+keep its own name.
+
+**Concepts:**
+- A default value for a function parameter (`default=None`), and reusing one
+  `ask` for both adding and changing
+- Defaults still go through the checks, so a kept value that no longer fits is
+  refused
+- `is` compares whether two names are the very same object; `==` compares values
+- `saved[:] = new_list` replaces the contents of a list in place, so every part
+  of the program sees the change
+
+**Found hard / asked about:** (add yours)
+
 ## 28 Dec 2026: delete all events (S5)
 **Built:** a menu option that deletes every saved event after showing how many
 there are and asking Y/N. The next run starts as a first run.
