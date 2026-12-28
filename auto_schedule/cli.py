@@ -6,7 +6,7 @@ from pathlib import Path
 from auto_schedule.display import render_week
 from auto_schedule.events import (
     DAYS,
-    check_day,
+    check_days,
     check_duration,
     check_end,
     check_name,
@@ -98,20 +98,41 @@ def ask_times_of_day():
     return start, end
 
 
+def join_days(days):
+    """["Monday", "Tuesday", "Thursday"] becomes "Monday, Tuesday and Thursday"."""
+    if len(days) == 1:
+        return days[0]
+    return f"{', '.join(days[:-1])} and {days[-1]}"
+
+
+def format_new_events(new_events):
+    """One line for what's about to be added: one event per day, same time."""
+    if len(new_events) == 1:
+        return format_event(new_events[0])
+    first = new_events[0]
+    days = join_days([event.day for event in new_events])
+    return f"{first.name}: {days}, {first.start}-{first.end}"
+
+
 def ask_event(events):
-    """Ask for a fixed event. None if the user gives up on a clash."""
+    """Ask for a fixed event on one or more days, one event per day.
+
+    Returns the new events, or None if the user gives up on a clash.
+    """
     name = ask("Name (e.g. Maths lecture): ", check_name)
-    day = ask("Day (e.g. Monday): ", check_day)
+    days = ask("Day(s) (e.g. Monday, or Monday and Thursday): ", check_days)
     start, end = ask_times_of_day()
-    event = make_event(name, day, start, end)
-    while clash := find_clash(event, events):
-        print("\n  That clashes with an event you already have:")
-        print(f"    {format_event(clash)}")
+    while True:
+        new_events = [make_event(name, day, start, end) for day in days]
+        clashes = [clash for event in new_events if (clash := find_clash(event, events))]
+        if not clashes:
+            return new_events
+        print("\n  That clashes with what you already have:")
+        for clash in clashes:
+            print(f"    {format_event(clash)}")
         if ask_choice("Change the times or discard? (C/D): ", ("C", "D")) == "D":
             return None
         start, end = ask_times_of_day()
-        event = make_event(name, day, start, end)
-    return event
 
 
 def ask_flexible_name(flexible_events):
@@ -168,17 +189,17 @@ def show_timetable(events, flexible_events):
         print("Try fewer times, shorter events or a wider preferred time.")
 
 
-def add_or_discard(event, events, path):
-    """Save the new event and add it to events, or throw it away."""
+def add_or_discard(new_events, events, path):
+    """Save the new events and add them to events, or throw them away."""
     if ask_choice("Add or discard? (A/D): ", ("A", "D")) == "D":
         print("Discarded.")
         return
     try:
-        save_events(events + [event], path)
+        save_events(events + new_events, path)
     except OSError as error:
         print(f"Couldn't save, so the event wasn't added: {error}")
         return
-    events.append(event)
+    events.extend(new_events)
     print("Saved.")
 
 
@@ -205,16 +226,16 @@ def main_loop(path, flexible_path):
             show_timetable(events, flexible_events)
             continue
         if choice == "1":
-            event = ask_event(events)
-            if event is None:
+            new_events = ask_event(events)
+            if new_events is None:
                 print("Discarded.")
                 continue
-            print(f"\n  {format_event(event)}")
-            add_or_discard(event, events, path)
+            print(f"\n  {format_new_events(new_events)}")
+            add_or_discard(new_events, events, path)
         else:
             event = ask_flexible_event(flexible_events)
             print(f"\n  {format_flexible_event(event)}")
-            add_or_discard(event, flexible_events, flexible_path)
+            add_or_discard([event], flexible_events, flexible_path)
         show_events(events, flexible_events)
 
 

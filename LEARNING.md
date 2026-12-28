@@ -1,5 +1,18 @@
 # Learning log
 
+## 28 Dec 2026: fixed events on several days
+**Built:** one fixed event can be added on several days ("Monday and Thursday")
+with the same times. It is saved as one event per day, and the clash check runs
+for each day.
+
+**Concepts:**
+- `re.split` to cut text on several separators at once (a comma or "and")
+- Building a list from a list (one event per day) in a single line
+- Avoiding repeats while keeping the order you typed
+- Why saving one event per day kept the grid and scheduler unchanged
+
+**Found hard / asked about:** (add yours)
+
 ## 27 Dec 2026: clash check (S1)
 **Built:** adding a fixed event that overlaps an existing one now shows both and
 asks to change the times or discard. A flexible event whose name is already
