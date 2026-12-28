@@ -260,7 +260,7 @@ def test_delete_all_empties_both_files(tmp_path, type_in, capsys):
         path,
     )
     save_events([make_flexible_event("Gym", 60, 2)], flexible)
-    type_in("4", "y", cli.QUIT)
+    type_in("5", "y", cli.QUIT)
     assert cli.run(path) == 0
     assert load_events(path) == []
     assert load_events(flexible, make_flexible_event) == []
@@ -281,7 +281,7 @@ def test_delete_all_can_be_cancelled(tmp_path, type_in, capsys):
     gym = make_flexible_event("Gym", 60, 2)
     save_events([maths], path)
     save_events([gym], flexible)
-    type_in("4", "n", cli.QUIT)
+    type_in("5", "n", cli.QUIT)
     cli.run(path)
     assert load_events(path) == [maths]
     assert load_events(flexible, make_flexible_event) == [gym]
@@ -289,9 +289,135 @@ def test_delete_all_can_be_cancelled(tmp_path, type_in, capsys):
 
 
 def test_delete_all_with_nothing_saved(tmp_path, type_in, capsys):
-    type_in("y", "4", cli.QUIT)
+    type_in("y", "5", cli.QUIT)
     cli.run(tmp_path / "events.json")
     assert "Nothing to delete." in capsys.readouterr().out
+
+
+MATHS = make_event("Maths", "Monday", "09:00", "11:00")
+WORK = make_event("Work", "Friday", "17:00", "21:00")
+GYM = make_flexible_event("Gym", 60, 2)
+# The numbered list shows fixed events by day, then flexible events:
+# 1 is Maths, 2 is Work, 3 is Gym.
+
+
+def saved_files(tmp_path, fixed=(), flexible=()):
+    """Save these events in the temporary folder; return the two file paths."""
+    path = tmp_path / "events.json"
+    flexible_path = tmp_path / "flexible_events.json"
+    save_events(list(fixed), path)
+    save_events(list(flexible), flexible_path)
+    return path, flexible_path
+
+
+def test_delete_one_fixed_event(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS, WORK])
+    type_in("4", "1", "d", "y", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [WORK]
+    assert "Deleted." in capsys.readouterr().out
+
+
+def test_delete_one_can_be_cancelled(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS, WORK])
+    type_in("4", "2", "d", "n", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [MATHS, WORK]
+    assert "Cancelled." in capsys.readouterr().out
+
+
+def test_delete_one_flexible_event(tmp_path, type_in):
+    path, flexible = saved_files(tmp_path, fixed=[MATHS, WORK], flexible=[GYM])
+    type_in("4", "3", "d", "y", cli.QUIT)
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == []
+    assert load_events(path) == [MATHS, WORK]
+
+
+def test_going_back_changes_nothing(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS, WORK])
+    type_in("4", "b", "4", "1", "b", "4", "9", "1", "b", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [MATHS, WORK]
+    assert "Type a number from 1 to 2" in capsys.readouterr().out  # 9 isn't on the list
+
+
+def test_nothing_to_change_yet(tmp_path, type_in, capsys):
+    type_in("y", "4", cli.QUIT)
+    cli.run(tmp_path / "events.json")
+    assert "You don't have any events yet." in capsys.readouterr().out
+
+
+def test_change_a_fixed_event_pressing_enter_keeps_the_rest(tmp_path, type_in):
+    path, _ = saved_files(tmp_path, fixed=[MATHS, WORK])
+    # name, day, start, end, then save
+    type_in("4", "1", "c", "", "", "10:00", "", "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [make_event("Maths", "Monday", "10:00", "11:00"), WORK]
+
+
+def test_a_kept_end_time_that_no_longer_fits_is_refused(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+    # start moves to 11:30 but Enter would keep the old 11:00 end
+    type_in("4", "1", "c", "", "", "11:30", "", "12:00", "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [make_event("Maths", "Monday", "11:30", "12:00")]
+    assert "at least 5 minutes" in capsys.readouterr().out
+
+
+def test_changing_an_event_does_not_clash_with_itself(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+    type_in("4", "1", "c", "", "", "", "10:00", "s", cli.QUIT)  # shorten it
+    cli.run(path)
+    assert load_events(path) == [make_event("Maths", "Monday", "09:00", "10:00")]
+    assert "That clashes" not in capsys.readouterr().out
+
+
+def test_changing_an_event_can_clash_with_another(tmp_path, type_in, capsys):
+    lab = make_event("Lab", "Monday", "12:00", "13:00")
+    path, _ = saved_files(tmp_path, fixed=[MATHS, lab])
+    type_in(
+        "4", "2", "c", "", "", "10:00", "13:00",  # now overlaps Maths
+        "c", "11:00", "",  # change the times; Enter keeps the 13:00 end
+        "s", cli.QUIT,
+    )  # fmt: skip
+    cli.run(path)
+    assert load_events(path) == [MATHS, make_event("Lab", "Monday", "11:00", "13:00")]
+    assert "That clashes" in capsys.readouterr().out
+
+
+def test_discarding_a_change_keeps_the_event(tmp_path, type_in):
+    path, _ = saved_files(tmp_path, fixed=[MATHS, WORK])
+    type_in("4", "1", "c", "", "", "10:00", "", "d", cli.QUIT)
+    cli.run(path)
+    assert load_events(path) == [MATHS, WORK]
+
+
+def test_change_a_flexible_event(tmp_path, type_in, capsys):
+    path, flexible = saved_files(tmp_path, flexible=[GYM])
+    # name, duration, times, preferred time? y, from, to, repeats, then save
+    type_in("4", "1", "c", "", "90", "3", "y", "07:00", "09:00", "", "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [
+        make_flexible_event("Gym", 90, 3, "07:00", "09:00")
+    ]
+    assert "already have" not in capsys.readouterr().out  # its own name is fine
+
+
+def test_enter_keeps_every_flexible_value(tmp_path, type_in):
+    gym = make_flexible_event("Gym", 60, 2, "07:00", "09:00", True)
+    path, flexible = saved_files(tmp_path, flexible=[gym])
+    type_in("4", "1", "c", *[""] * 7, "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [gym]
+
+
+def test_remove_a_preferred_time(tmp_path, type_in):
+    gym = make_flexible_event("Gym", 60, 2, "07:00", "09:00")
+    path, flexible = saved_files(tmp_path, flexible=[gym])
+    type_in("4", "1", "c", "", "", "", "n", "", "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [make_flexible_event("Gym", 60, 2)]
 
 
 def test_input_closing_exits_cleanly(tmp_path, type_in):
