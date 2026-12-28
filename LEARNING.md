@@ -1,5 +1,18 @@
 # Learning log
 
+## 28 Dec 2026: delete all events (S5)
+**Built:** a menu option that deletes every saved event after showing how many
+there are and asking Y/N. The next run starts as a first run.
+
+**Concepts:**
+- A named constant (`QUIT`) used by both the program and the tests, so a menu
+  change is made in one place
+- Confirming before something that can't be undone
+- Saving an empty list as "deleting", and clearing the in-memory lists too
+- Trying a destructive feature safely: back up `data/` first
+
+**Found hard / asked about:** (add yours)
+
 ## 28 Dec 2026: fixed events on several days
 **Built:** one fixed event can be added on several days ("Monday and Thursday")
 with the same times. It is saved as one event per day, and the clash check runs

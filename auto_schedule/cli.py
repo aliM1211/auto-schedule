@@ -28,6 +28,9 @@ from auto_schedule.storage import (
 )
 
 
+QUIT = "5"  # the menu key for quitting; the tests use this too
+
+
 def ask(prompt, check):
     """Keep asking until check accepts the answer."""
     while True:
@@ -203,6 +206,29 @@ def add_or_discard(new_events, events, path):
     print("Saved.")
 
 
+def delete_everything(events, flexible_events, path, flexible_path):
+    """After asking, empty both saved lists (and the lists in memory)."""
+    if not events and not flexible_events:
+        print("Nothing to delete.")
+        return
+    print(
+        f"This deletes your {len(events)} fixed and {len(flexible_events)} "
+        "flexible events and can't be undone."
+    )
+    if not ask_yes_no("Are you sure?"):
+        print("Cancelled.")
+        return
+    try:
+        save_events([], path)
+        events.clear()
+        save_events([], flexible_path)
+        flexible_events.clear()
+    except OSError as error:
+        print(f"Couldn't delete everything: {error}")
+        return
+    print("All events deleted.")
+
+
 def main_loop(path, flexible_path):
     events = load_events(path)
     flexible_events = load_events(flexible_path, make_flexible_event)
@@ -218,12 +244,16 @@ def main_loop(path, flexible_path):
         print("\n1. Add a fixed event (set time, e.g. a lecture Monday 09:00-11:00)")
         print("2. Add a flexible event (the program picks the time, e.g. gym)")
         print("3. Generate timetable (fits your flexible events around your fixed ones)")
-        print("4. Quit")
-        choice = ask_choice("Choose (1/2/3/4): ", ("1", "2", "3", "4"))
-        if choice == "4":
+        print("4. Delete all events")
+        print("5. Quit")
+        choice = ask_choice("Choose (1/2/3/4/5): ", ("1", "2", "3", "4", "5"))
+        if choice == QUIT:
             return
         if choice == "3":
             show_timetable(events, flexible_events)
+            continue
+        if choice == "4":
+            delete_everything(events, flexible_events, path, flexible_path)
             continue
         if choice == "1":
             new_events = ask_event(events)
