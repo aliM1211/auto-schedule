@@ -1,5 +1,27 @@
 # Learning log
 
+## 29 Dec 2026: one-off events (M6)
+**Built:** menu option 3 adds an event for this week only (e.g. a work shift).
+If the end time is earlier than the start, it runs past midnight into the next
+day. One-offs are saved with the week they belong to (that week's Monday), so
+they are still there when you reopen the program later that week, and are
+ignored once a new week starts. They block time for the scheduler, show in the
+grid, can be changed or deleted from the "change or delete" list, and warn (with
+"Add anyway?") when they clash.
+
+**Concepts:**
+- Modulo (`% 1440`) to measure a length across midnight (22:00 to 06:00 is 8 h)
+- Splitting one event into per-day pieces that are ordinary fixed events, so the
+  scheduler and grid needed no changes
+- Dates: `date.today()`, `weekday()` and `timedelta` to find this week's Monday
+- Passing a function as an argument (`save_week`, the saver in `save_changed`),
+  so the same delete/change code works for lists saved in different files
+- Passing `today` into `run` so tests can pretend it is another week
+- Grouping the lists as tuples in `change_or_delete_one`, so a fourth kind of
+  event is one more line, not another `if`
+
+**Found hard / asked about:** (add yours)
+
 ## 29 Dec 2026: alternative timetables (M4)
 **Built:** after a timetable is shown you can ask for another. The first one is
 the same every time; alternatives are random (but follow every rule) and use the

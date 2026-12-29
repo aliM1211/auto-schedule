@@ -2,6 +2,12 @@ import pytest
 
 from auto_schedule.events import (
     FixedEvent,
+    OneOffEvent,
+    check_one_off_end,
+    is_overnight,
+    make_one_off,
+    one_off_clashes,
+    one_off_pieces,
     make_event,
     make_flexible_event,
     check_day,
@@ -203,3 +209,76 @@ def test_sort_by_day_then_start():
         monday_late,
         tuesday,
     ]
+
+
+# One-off events (this week only, may run past midnight)
+
+
+def test_make_one_off_cleans_values():
+    event = make_one_off("  Night shift ", "mONDAY", "22:00", "06:00")
+    assert event == OneOffEvent("Night shift", "Monday", "22:00", "06:00")
+
+
+@pytest.mark.parametrize(
+    "start, end, overnight",
+    [("09:00", "17:00", False), ("22:00", "06:00", True), ("22:00", "00:00", True)],
+)
+def test_is_overnight(start, end, overnight):
+    assert is_overnight(make_one_off("Shift", "Monday", start, end)) is overnight
+
+
+@pytest.mark.parametrize(
+    "end", ["22:00", "22:04", "abc", "6pm", "25:00", ""]  # same time, too short, bad
+)
+def test_one_off_end_refused(end):
+    with pytest.raises(ValueError):
+        check_one_off_end(end, "22:00")
+
+
+@pytest.mark.parametrize("end", ["22:05", "06:00", "21:55"])
+def test_one_off_end_accepted(end):
+    assert check_one_off_end(end, "22:00") == end
+
+
+def test_ordinary_one_off_is_one_piece():
+    event = make_one_off("Shift", "Monday", "09:00", "17:00")
+    assert one_off_pieces(event) == [FixedEvent("Shift", "Monday", "09:00", "17:00")]
+
+
+def test_overnight_one_off_is_cut_at_midnight():
+    event = make_one_off("Night shift", "Monday", "22:00", "06:00")
+    assert one_off_pieces(event) == [
+        FixedEvent("Night shift", "Monday", "22:00", "23:59"),
+        FixedEvent("Night shift", "Tuesday", "00:00", "06:00"),
+    ]
+
+
+def test_overnight_ending_at_midnight_has_no_second_piece():
+    event = make_one_off("Shift", "Monday", "20:00", "00:00")
+    assert one_off_pieces(event) == [FixedEvent("Shift", "Monday", "20:00", "23:59")]
+
+
+def test_sunday_night_part_after_midnight_is_dropped():
+    event = make_one_off("Night shift", "Sunday", "22:00", "06:00")
+    assert one_off_pieces(event) == [FixedEvent("Night shift", "Sunday", "22:00", "23:59")]
+
+
+def test_one_off_clashes_with_next_days_event():
+    event = make_one_off("Night shift", "Monday", "22:00", "06:00")
+    early = make_event("Early lab", "Tuesday", "05:00", "07:00")
+    later = make_event("Lecture", "Tuesday", "09:00", "11:00")
+    assert one_off_clashes(event, [early, later], []) == [early]
+
+
+def test_one_off_clashes_with_other_one_offs():
+    mine = make_one_off("Shift", "Monday", "09:00", "12:00")
+    other = make_one_off("Cover", "Monday", "11:00", "13:00")
+    assert one_off_clashes(mine, [], [other]) == [
+        FixedEvent("Cover", "Monday", "11:00", "13:00")
+    ]
+
+
+def test_no_clash_when_events_only_touch():
+    event = make_one_off("Shift", "Monday", "22:00", "06:00")
+    touching = make_event("Lab", "Tuesday", "06:00", "08:00")
+    assert one_off_clashes(event, [touching], []) == []
