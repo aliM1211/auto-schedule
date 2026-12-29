@@ -1,5 +1,7 @@
-from auto_schedule.events import DAYS, make_event, make_flexible_event
-from auto_schedule.scheduler import schedule
+import random
+
+from auto_schedule.events import DAYS, make_event, make_flexible_event, to_minutes
+from auto_schedule.scheduler import next_timetable, schedule
 
 
 def flex(name, duration, times, **kwargs):
@@ -90,6 +92,85 @@ def test_same_result_every_time():
     events = [flex("Gym", 60, 3), flex("Reading", 45, 4)]
     fixed = [make_event("Lecture", "Monday", "09:00", "11:00")]
     assert schedule(fixed, events) == schedule(fixed, events)
+
+
+LECTURES = [
+    make_event("Lecture", day, "09:00", "17:00")
+    for day in ("Monday", "Tuesday", "Wednesday")
+]
+EVENTS = [
+    flex("Gym", 90, 3),
+    flex("Reading", 60, 4),
+    flex("Run", 45, 2, window_start="18:00", window_end="20:00"),
+]
+
+
+def assert_valid(fixed, flexibles, placed):
+    """Every rule: your day, preferred windows, 45-minute gaps, once a day."""
+    per_day = {
+        day: [(to_minutes(e.start), to_minutes(e.end), None) for e in fixed if e.day == day]
+        for day in DAYS
+    }
+    for item in placed:
+        event = next(e for e in flexibles if e.name == item.name)
+        start, end = to_minutes(item.start), to_minutes(item.end)
+        assert to_minutes("07:00") <= start and end <= to_minutes("22:00")
+        assert end - start == event.duration
+        if event.window_start is not None:
+            assert to_minutes(event.window_start) <= start
+            assert end <= to_minutes(event.window_end)
+        per_day[item.day].append((start, end, item.name))
+    for items in per_day.values():
+        items.sort()
+        for (_, end, name), (start, _, next_name) in zip(items, items[1:]):
+            if name is None and next_name is None:
+                continue  # fixed events may touch each other
+            assert start - end >= 45
+        names = [name for _, _, name in items if name is not None]
+        for event in flexibles:
+            if not event.repeats:
+                assert names.count(event.name) <= 1
+
+
+def test_alternatives_follow_every_rule():
+    for seed in range(30):
+        placed, shortfalls = schedule(LECTURES, EVENTS, random.Random(seed))
+        assert shortfalls == []
+        assert len(placed) == 3 + 4 + 2
+        assert_valid(LECTURES, EVENTS, placed)
+
+
+def test_alternatives_use_the_whole_day():
+    gym = flex("Gym", 60, 1)
+    starts = [
+        schedule([], [gym], random.Random(seed))[0][0].start for seed in range(60)
+    ]
+    assert min(starts) < "09:00"
+    assert max(starts) > "17:00"
+
+
+def test_the_same_seed_gives_the_same_timetable():
+    first = schedule(LECTURES, EVENTS, random.Random(3))
+    assert first == schedule(LECTURES, EVENTS, random.Random(3))
+
+
+def test_next_timetable_is_new_and_valid():
+    rng = random.Random(1)
+    baseline, _ = schedule(LECTURES, EVENTS)
+    seen = {tuple(baseline)}
+    for _ in range(5):
+        placed, shortfalls = next_timetable(LECTURES, EVENTS, seen, rng)
+        assert tuple(placed) not in seen
+        assert len(placed) >= len(baseline)  # different, not worse
+        assert_valid(LECTURES, EVENTS, placed)
+        seen.add(tuple(placed))
+
+
+def test_no_next_timetable_when_there_is_only_one():
+    run = flex("Run", 60, 1, window_start="07:00", window_end="08:00")
+    fixed = block_days(*DAYS[1:])  # only Monday is free
+    baseline, _ = schedule(fixed, [run])
+    assert next_timetable(fixed, [run], {tuple(baseline)}, random.Random(0)) is None
 
 
 def test_results_are_in_week_order():
