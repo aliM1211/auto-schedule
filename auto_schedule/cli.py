@@ -7,30 +7,38 @@ from pathlib import Path
 from auto_schedule.display import render_week
 from auto_schedule.events import (
     DAYS,
+    all_pieces,
     check_day,
     check_days,
     check_duration,
     check_end,
     check_name,
+    check_one_off_end,
     check_start,
     check_times,
     check_window_end,
     check_window_start,
     find_clash,
+    is_overnight,
     make_event,
     make_flexible_event,
+    make_one_off,
+    one_off_clashes,
     sort_events,
 )
 from auto_schedule.scheduler import next_timetable, schedule
 from auto_schedule.storage import (
     DEFAULT_PATH,
     StorageError,
+    current_week,
     load_events,
+    load_one_offs,
     save_events,
+    save_one_offs,
 )
 
 
-QUIT = "6"  # the menu key for quitting; the tests use this too
+QUIT = "7"  # the menu key for quitting; the tests use this too
 
 
 def ask(prompt, check, default=None):
@@ -102,7 +110,14 @@ def format_flexible_event(event):
     return text
 
 
-def show_events(events, flexible_events):
+def format_one_off(event):
+    text = format_event(event)
+    if is_overnight(event):
+        text += " (ends the next day)"
+    return text
+
+
+def show_events(events, flexible_events, one_offs=()):
     if events:
         print("\nYour fixed events:")
         for event in sort_events(events):
@@ -111,6 +126,10 @@ def show_events(events, flexible_events):
         print("\nYour flexible events:")
         for event in flexible_events:
             print(f"  {format_flexible_event(event)}")
+    if one_offs:
+        print("\nYour one-off events (this week only):")
+        for event in sort_events(one_offs):
+            print(f"  {format_one_off(event)}")
 
 
 def ask_times_of_day(current=None):
@@ -183,6 +202,55 @@ def change_fixed_event(old, events):
         if ask_choice("Change the times or discard? (C/D): ", ("C", "D")) == "D":
             return None
         start, end = ask_times_of_day(event)
+
+
+def ask_one_off(events, one_offs, current=None):
+    """Ask for a one-off event; with current, Enter keeps its values.
+
+    Returns the event, or None if the user gives up on a clash.
+    """
+    others = [event for event in one_offs if event is not current]
+    name = ask_field("Name", "e.g. Night shift", check_name, getattr(current, "name", None))
+    day = ask_field("Day", "e.g. Monday", check_day, getattr(current, "day", None))
+    event = current
+    while True:
+        start = ask_field(
+            "Start time", "HH:MM, e.g. 22:00", check_start, getattr(event, "start", None)
+        )
+        end = ask_field(
+            "End time (earlier than the start means the next day)",
+            "HH:MM, e.g. 06:00",
+            lambda text: check_one_off_end(text, start),
+            getattr(event, "end", None),
+        )
+        event = make_one_off(name, day, start, end)
+        clashes = one_off_clashes(event, events, others)
+        if not clashes:
+            return event
+        print("\n  That clashes with what you already have:")
+        for clash in clashes:
+            print(f"    {format_event(clash)}")
+        if ask_choice("Add anyway? (Y/N): ", ("Y", "N")) == "Y":
+            return event
+        if ask_choice("Change the times or discard? (C/D): ", ("C", "D")) == "D":
+            return None
+
+
+def add_one_off(event, one_offs, save_week):
+    """Save the one-off event for this week and add it to the list, or drop it."""
+    print(f"\n  {format_one_off(event)}")
+    if event.day == DAYS[-1] and is_overnight(event):
+        print("  The part after midnight is next week, so it isn't shown.")
+    if ask_choice("Add or discard? (A/D): ", ("A", "D")) == "D":
+        print("Discarded.")
+        return
+    try:
+        save_week(one_offs + [event])
+    except OSError as error:
+        print(f"Couldn't save, so the event wasn't added: {error}")
+        return
+    one_offs.append(event)
+    print("Saved for this week.")
 
 
 def ask_flexible_name(flexible_events, current_name=None):
@@ -285,10 +353,10 @@ def add_or_discard(new_events, events, path):
     print("Saved.")
 
 
-def save_changed(saved, new_list, path, done_message):
-    """Save new_list to path and, if that worked, make saved match it."""
+def save_changed(saved, new_list, save, done_message):
+    """Save new_list with the save function and, if that worked, make saved match it."""
     try:
-        save_events(new_list, path)
+        save(new_list)
     except OSError as error:
         print(f"Couldn't save, so nothing was changed: {error}")
         return
@@ -296,19 +364,33 @@ def save_changed(saved, new_list, path, done_message):
     print(done_message)
 
 
-def change_or_delete_one(events, flexible_events, path, flexible_path):
+def change_or_delete_one(
+    events, flexible_events, one_offs, path, flexible_path, save_week
+):
     """Pick one event from a numbered list, then change or delete it."""
-    fixed = sort_events(events)
-    total = len(fixed) + len(flexible_events)
+    # Each group: the events as listed, the saved list they live in, the
+    # function that saves that list and how to show one event.
+    groups = [
+        (sort_events(events), events, lambda items: save_events(items, path), format_event),
+        (
+            flexible_events,
+            flexible_events,
+            lambda items: save_events(items, flexible_path),
+            format_flexible_event,
+        ),
+        (sort_events(one_offs), one_offs, save_week, format_one_off),
+    ]
+    total = sum(len(listed) for listed, *_ in groups)
     if total == 0:
         print("You don't have any events yet.")
         return
 
     print("\nWhich event?")
-    for number, event in enumerate(fixed, start=1):
-        print(f"  {number}. {format_event(event)}")
-    for number, event in enumerate(flexible_events, start=len(fixed) + 1):
-        print(f"  {number}. {format_flexible_event(event)}")
+    number = 0
+    for listed, _, _, describe in groups:
+        for event in listed:
+            number += 1
+            print(f"  {number}. {describe(event)}")
 
     def check_number(text):
         answer = text.strip()
@@ -321,25 +403,29 @@ def change_or_delete_one(events, flexible_events, path, flexible_path):
     number = ask("Number (or B to go back): ", check_number)
     if number is None:
         return
-    is_fixed = number <= len(fixed)
-    event = fixed[number - 1] if is_fixed else flexible_events[number - len(fixed) - 1]
-    saved, file = (events, path) if is_fixed else (flexible_events, flexible_path)
-    describe = format_event if is_fixed else format_flexible_event
+    index = number - 1  # position across all the groups
+    for kind, (listed, saved, save, describe) in enumerate(groups):
+        if index < len(listed):
+            event = listed[index]
+            break
+        index -= len(listed)
 
     action = ask_choice("Change, delete or go back? (C/D/B): ", ("C", "D", "B"))
     if action == "B":
         return
     if action == "D":
         if ask_yes_no(f"Delete {describe(event)}?"):
-            save_changed(saved, [e for e in saved if e is not event], file, "Deleted.")
+            save_changed(saved, [e for e in saved if e is not event], save, "Deleted.")
         else:
             print("Cancelled.")
         return
 
-    if is_fixed:
+    if kind == 0:
         new = change_fixed_event(event, events)
-    else:
+    elif kind == 1:
         new = ask_flexible_event(flexible_events, current=event)
+    else:
+        new = ask_one_off(events, one_offs, current=event)
     if new is None:
         print("Discarded.")
         return
@@ -347,16 +433,22 @@ def change_or_delete_one(events, flexible_events, path, flexible_path):
     if ask_choice("Save or discard? (S/D): ", ("S", "D")) == "D":
         print("Discarded.")
         return
-    save_changed(saved, [new if e is event else e for e in saved], file, "Saved.")
+    save_changed(saved, [new if e is event else e for e in saved], save, "Saved.")
 
 
-def delete_everything(events, flexible_events, path, flexible_path):
-    """After asking, empty both saved lists (and the lists in memory)."""
-    if not events and not flexible_events:
+def delete_everything(
+    events, flexible_events, one_offs, path, flexible_path, save_week
+):
+    """After asking, empty the saved lists (and all the lists in memory)."""
+    if not events and not flexible_events and not one_offs:
         print("Nothing to delete.")
         return
+    if one_offs:
+        joiner = f", {len(one_offs)} one-off and"
+    else:
+        joiner = " and"
     print(
-        f"This deletes your {len(events)} fixed and {len(flexible_events)} "
+        f"This deletes your {len(events)} fixed{joiner} {len(flexible_events)} "
         "flexible events and can't be undone."
     )
     if not ask_yes_no("Are you sure?"):
@@ -367,17 +459,25 @@ def delete_everything(events, flexible_events, path, flexible_path):
         events.clear()
         save_events([], flexible_path)
         flexible_events.clear()
+        save_week([])
+        one_offs.clear()
     except OSError as error:
         print(f"Couldn't delete everything: {error}")
         return
     print("All events deleted.")
 
 
-def main_loop(path, flexible_path):
+def main_loop(path, flexible_path, one_off_path, today=None):
     events = load_events(path)
     flexible_events = load_events(flexible_path, make_flexible_event)
-    if events or flexible_events:
-        show_events(events, flexible_events)
+    week = current_week(today)
+    one_offs = load_one_offs(one_off_path, week)  # only this week's are loaded
+
+    def save_week(items):
+        save_one_offs(items, one_off_path, week)
+
+    if events or flexible_events or one_offs:
+        show_events(events, flexible_events, one_offs)
     else:
         print("No saved events.")
         if not ask_yes_no("Would you like to create a schedule?"):
@@ -387,11 +487,14 @@ def main_loop(path, flexible_path):
     while True:
         print("\n1. Add a fixed event (set time, e.g. a lecture Monday 09:00-11:00)")
         print("2. Add a flexible event (the program picks the time, e.g. gym)")
-        print("3. Generate timetable (fits your flexible events around your fixed ones)")
-        print("4. Change or delete one event")
-        print("5. Delete all events")
-        print("6. Quit")
-        choice = ask_choice("Choose (1/2/3/4/5/6): ", ("1", "2", "3", "4", "5", "6"))
+        print("3. Add a one-off event (this week only, e.g. a changing work shift)")
+        print("4. Generate timetable (fits your flexible events around your fixed ones)")
+        print("5. Change or delete one event")
+        print("6. Delete all events")
+        print("7. Quit")
+        choice = ask_choice(
+            "Choose (1/2/3/4/5/6/7): ", ("1", "2", "3", "4", "5", "6", "7")
+        )
         if choice == QUIT:
             return
         if choice == "1":
@@ -406,23 +509,38 @@ def main_loop(path, flexible_path):
             print(f"\n  {format_flexible_event(event)}")
             add_or_discard([event], flexible_events, flexible_path)
         elif choice == "3":
-            show_timetable(events, flexible_events)
-            continue
+            event = ask_one_off(events, one_offs)
+            if event is None:
+                print("Discarded.")
+                continue
+            add_one_off(event, one_offs, save_week)
         elif choice == "4":
-            change_or_delete_one(events, flexible_events, path, flexible_path)
-        else:
-            delete_everything(events, flexible_events, path, flexible_path)
+            show_timetable(events + all_pieces(one_offs), flexible_events)
             continue
-        show_events(events, flexible_events)
+        elif choice == "5":
+            change_or_delete_one(
+                events, flexible_events, one_offs, path, flexible_path, save_week
+            )
+        else:
+            delete_everything(
+                events, flexible_events, one_offs, path, flexible_path, save_week
+            )
+            continue
+        show_events(events, flexible_events, one_offs)
 
 
-def run(path=DEFAULT_PATH, flexible_path=None):
-    """Run the program and return its exit code (0 means success)."""
+def run(path=DEFAULT_PATH, flexible_path=None, one_off_path=None, today=None):
+    """Run the program and return its exit code (0 means success).
+
+    today is only for tests, to pretend it is a different date.
+    """
     if flexible_path is None:
         # Next to the fixed events file.
         flexible_path = Path(path).with_name("flexible_events.json")
+    if one_off_path is None:
+        one_off_path = Path(path).with_name("one_off_events.json")
     try:
-        main_loop(path, flexible_path)
+        main_loop(path, flexible_path, one_off_path, today)
     except StorageError as error:
         print(error)
         print("Fix or move that file, then run the program again. It was not changed.")

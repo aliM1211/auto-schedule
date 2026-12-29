@@ -4,9 +4,10 @@ import json
 import os
 import tempfile
 from dataclasses import asdict
+from datetime import date, timedelta
 from pathlib import Path
 
-from auto_schedule.events import make_event
+from auto_schedule.events import make_event, make_one_off
 
 # Inside the project folder, wherever the program is run from.
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "fixed_events.json"
@@ -35,8 +36,40 @@ def load_events(path=DEFAULT_PATH, make=make_event):
         raise StorageError(f"Couldn't read {path}: {error}") from error
 
 
+def current_week(today=None):
+    """The Monday of this week as text, e.g. "2026-12-28". Weeks run Monday to Sunday."""
+    today = today or date.today()
+    return (today - timedelta(days=today.weekday())).isoformat()
+
+
+def load_one_offs(path, week):
+    """The one-off events saved for this week; none if they are from another week."""
+    path = Path(path)
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            raise ValueError("expected a week and a list of events")
+        if record["week"] != week:
+            return []  # an old week: those events are over
+        return [make_one_off(**item) for item in record["events"]]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+        raise StorageError(f"Couldn't read {path}: {error}") from error
+
+
+def save_one_offs(events, path, week):
+    """Replace the file with these one-off events, marked as belonging to week."""
+    _write_json({"week": week, "events": [asdict(event) for event in events]}, path)
+
+
 def save_events(events, path=DEFAULT_PATH):
-    """Replace the data file with these events.
+    """Replace the data file with these events."""
+    _write_json([asdict(event) for event in events], path)
+
+
+def _write_json(data, path):
+    """Write data to the file as JSON.
 
     The data is written to a temporary file first and then swapped in, so a
     crash part-way through leaves the old file untouched.
@@ -48,7 +81,7 @@ def save_events(events, path=DEFAULT_PATH):
     )
     try:
         with temp:
-            json.dump([asdict(event) for event in events], temp, indent=2)
+            json.dump(data, temp, indent=2)
             temp.flush()
             os.fsync(temp.fileno())
         os.replace(temp.name, path)

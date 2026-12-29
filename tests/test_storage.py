@@ -1,8 +1,17 @@
+from datetime import date
+
 import pytest
 
 from auto_schedule import storage
-from auto_schedule.events import make_event
-from auto_schedule.storage import StorageError, load_events, save_events
+from auto_schedule.events import make_event, make_one_off
+from auto_schedule.storage import (
+    StorageError,
+    current_week,
+    load_events,
+    load_one_offs,
+    save_events,
+    save_one_offs,
+)
 
 # tmp_path is a pytest feature: a fresh empty folder for each test.
 
@@ -52,3 +61,55 @@ def test_failed_save_keeps_old_file(tmp_path, monkeypatch):
 
     assert load_events(path) == [EVENT]
     assert list(tmp_path.iterdir()) == [path]  # no temporary file left behind
+
+
+# One-off events are saved together with the week they belong to
+
+NIGHT = make_one_off("Night shift", "Monday", "22:00", "06:00")
+
+
+@pytest.mark.parametrize(
+    "today, monday",
+    [
+        (date(2026, 12, 28), "2026-12-28"),  # a Monday
+        (date(2026, 12, 29), "2026-12-28"),
+        (date(2027, 1, 3), "2026-12-28"),  # the Sunday of that week
+        (date(2027, 1, 4), "2027-01-04"),  # next Monday starts a new week
+    ],
+)
+def test_current_week_is_that_weeks_monday(today, monday):
+    assert current_week(today) == monday
+
+
+def test_one_offs_load_in_the_same_week(tmp_path):
+    path = tmp_path / "one_off.json"
+    save_one_offs([NIGHT], path, "2026-12-28")
+    assert load_one_offs(path, "2026-12-28") == [NIGHT]
+
+
+def test_one_offs_from_another_week_are_ignored(tmp_path):
+    path = tmp_path / "one_off.json"
+    save_one_offs([NIGHT], path, "2026-12-28")
+    assert load_one_offs(path, "2027-01-04") == []
+
+
+def test_missing_one_off_file_gives_empty_list(tmp_path):
+    assert load_one_offs(tmp_path / "none.json", "2026-12-28") == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "[]",
+        '{"week": "2026-12-28"}',
+        '{"week": "2026-12-28", "events": ["x"]}',
+        '{"week": "2026-12-28", "events": [{"name": "x"}]}',
+        '{"week": "2026-12-28", "events": 5}',
+    ],
+)
+def test_damaged_one_off_file_raises(tmp_path, content):
+    path = tmp_path / "one_off.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(StorageError):
+        load_one_offs(path, "2026-12-28")

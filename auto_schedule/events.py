@@ -53,6 +53,20 @@ class FlexibleEvent:
     repeats: bool = False  # may happen more than once a day
 
 
+@dataclass(frozen=True)
+class OneOffEvent:
+    """An event for this week only, which may run past midnight.
+
+    If end is not later than start, the event ends the next day (a night shift
+    from 22:00 to 06:00). Create these with make_one_off so they are checked.
+    """
+
+    name: str
+    day: str
+    start: str
+    end: str
+
+
 def check_name(text):
     name = text.strip()
     if not name:
@@ -184,6 +198,63 @@ def make_event(name, day, start, end):
     start = check_start(start)
     end = check_end(end, start)
     return FixedEvent(name, day, start, end)
+
+
+def is_overnight(event):
+    """True if a one-off event ends the day after it starts."""
+    return to_minutes(event.end) <= to_minutes(event.start)
+
+
+def check_one_off_end(text, start):
+    """An end time at least 5 minutes after start, counting past midnight."""
+    end = check_time(text)
+    length = (to_minutes(end) - to_minutes(start)) % (24 * 60)
+    if length < MIN_DURATION_MINUTES:
+        raise ValueError(
+            f"The event must last at least {MIN_DURATION_MINUTES} minutes. "
+            f"An end time earlier than {start} means the next day."
+        )
+    return end
+
+
+def make_one_off(name, day, start, end):
+    """Check all four values and build a OneOffEvent."""
+    name = check_name(name)
+    day = check_day(day)
+    start = check_start(start)
+    end = check_one_off_end(end, start)
+    return OneOffEvent(name, day, start, end)
+
+
+def one_off_pieces(event):
+    """The one-off event as ordinary fixed events, one for each day it touches.
+
+    An overnight event is cut at midnight. Its part after midnight on a Sunday
+    belongs to next week, so it is left out.
+    """
+    if not is_overnight(event):
+        return [FixedEvent(event.name, event.day, event.start, event.end)]
+    pieces = [FixedEvent(event.name, event.day, event.start, to_time(LAST_MINUTE))]
+    next_day = DAYS.index(event.day) + 1
+    if next_day < len(DAYS) and to_minutes(event.end) > 0:
+        pieces.append(FixedEvent(event.name, DAYS[next_day], "00:00", event.end))
+    return pieces
+
+
+def all_pieces(one_offs):
+    """The pieces of every one-off event in the list."""
+    return [piece for event in one_offs for piece in one_off_pieces(event)]
+
+
+def one_off_clashes(event, fixed_events, other_one_offs):
+    """Everything the one-off event overlaps, as fixed events (no repeats)."""
+    existing = list(fixed_events) + all_pieces(other_one_offs)
+    clashes = []
+    for piece in one_off_pieces(event):
+        for other in existing:
+            if find_clash(piece, [other]) and other not in clashes:
+                clashes.append(other)
+    return clashes
 
 
 def make_flexible_event(
