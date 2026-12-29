@@ -1,5 +1,6 @@
 """The terminal conversation: prompts, messages and the event lists."""
 
+import random
 import shutil
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from auto_schedule.events import (
     make_flexible_event,
     sort_events,
 )
-from auto_schedule.scheduler import schedule
+from auto_schedule.scheduler import next_timetable, schedule
 from auto_schedule.storage import (
     DEFAULT_PATH,
     StorageError,
@@ -234,9 +235,8 @@ def ask_flexible_event(flexible_events, current=None):
     )
 
 
-def show_timetable(events, flexible_events):
-    """Place the flexible events, draw the week, and report what didn't fit."""
-    placed, shortfalls = schedule(events, flexible_events)
+def print_timetable(events, placed, shortfalls):
+    """Draw the week, and report what didn't fit."""
     width = shutil.get_terminal_size(fallback=(100, 24)).columns
     print()
     print(render_week(events, placed, width=width))
@@ -247,6 +247,28 @@ def show_timetable(events, flexible_events):
         for event, missing in shortfalls:
             print(f"  {event.name}: placed {event.times - missing} of {event.times} times")
         print("Try fewer times, shorter events or a wider preferred time.")
+
+
+def show_timetable(events, flexible_events, rng=None):
+    """Show the timetable, then keep showing different ones while asked.
+
+    Answering N is accepting the timetable on screen.
+    """
+    if rng is None:
+        rng = random.Random()
+    placed, shortfalls = schedule(events, flexible_events)
+    print_timetable(events, placed, shortfalls)
+    if not flexible_events:
+        return
+    seen = {tuple(placed)}
+    while ask_yes_no("Another timetable?"):
+        result = next_timetable(events, flexible_events, seen, rng)
+        if result is None:
+            print("I couldn't find another different timetable.")
+            return
+        placed, shortfalls = result
+        seen.add(tuple(placed))
+        print_timetable(events, placed, shortfalls)
 
 
 def add_or_discard(new_events, events, path):

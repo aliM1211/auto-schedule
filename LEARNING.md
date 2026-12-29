@@ -1,5 +1,20 @@
 # Learning log
 
+## 29 Dec 2026: alternative timetables (M4)
+**Built:** after a timetable is shown you can ask for another. The first one is
+the same every time; alternatives are random (but follow every rule) and use the
+whole day instead of the earliest slot. Each one differs from those already seen.
+
+**Concepts:**
+- Randomness with `random.Random`: `choices` with weights (emptier days are
+  likelier) and `choice` (any valid start)
+- A seed makes randomness repeatable, which is what makes it testable
+- `None` as a default meaning "behave the old way" (`rng=None`)
+- A set of what has been seen, so nothing repeats; tuples work in sets, lists
+  don't
+
+**Found hard / asked about:** (add yours)
+
 ## 28 Dec 2026: change and delete one event (S4, S6)
 **Built:** a numbered list of all events, then change or delete the one chosen.
 When changing, each question shows the current value in `[brackets]` and Enter

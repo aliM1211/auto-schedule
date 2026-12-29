@@ -1,7 +1,9 @@
+import random
+
 import pytest
 
 from auto_schedule import cli
-from auto_schedule.events import make_event, make_flexible_event
+from auto_schedule.events import DAYS, make_event, make_flexible_event
 from auto_schedule.storage import load_events, save_events
 
 
@@ -143,7 +145,7 @@ def test_generate_timetable_places_flexible_events(tmp_path, type_in, capsys, mo
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     save_events([make_flexible_event("Gym", 60, 1)], flexible)
-    type_in("3", cli.QUIT)
+    type_in("3", "n", cli.QUIT)  # n: no other timetable wanted
     assert cli.run(path) == 0
     out = capsys.readouterr().out
     assert "*Gym" in out
@@ -157,7 +159,7 @@ def test_generate_timetable_reports_what_did_not_fit(tmp_path, type_in, capsys):
     # A window before your day starts can't be used.
     early = make_flexible_event("Early run", 60, 2, "05:00", "06:30")
     save_events([early], flexible)
-    type_in("3", cli.QUIT)
+    type_in("3", "n", cli.QUIT)
     cli.run(path)
     out = capsys.readouterr().out
     assert "Early run: placed 0 of 2 times" in out
@@ -308,6 +310,26 @@ def saved_files(tmp_path, fixed=(), flexible=()):
     save_events(list(fixed), path)
     save_events(list(flexible), flexible_path)
     return path, flexible_path
+
+
+def test_another_timetable(tmp_path, type_in, capsys, monkeypatch):
+    real_random = random.Random
+    monkeypatch.setattr(cli.random, "Random", lambda: real_random(5))  # repeatable
+    monkeypatch.setenv("COLUMNS", "120")
+    path, _ = saved_files(tmp_path, flexible=[make_flexible_event("Gym", 60, 1)])
+    type_in("3", "y", "n", cli.QUIT)  # see one more, then accept
+    assert cli.run(path) == 0
+    out = capsys.readouterr().out
+    assert out.count("* marks events the program placed.") == 2  # two timetables
+
+
+def test_no_other_timetable_to_show(tmp_path, type_in, capsys):
+    busy = [make_event("Busy", day, "07:00", "22:00") for day in DAYS[1:]]
+    run = make_flexible_event("Run", 60, 1, "07:00", "08:00")  # only one possible spot
+    path, _ = saved_files(tmp_path, fixed=busy, flexible=[run])
+    type_in("3", "y", cli.QUIT)
+    cli.run(path)
+    assert "I couldn't find another different timetable." in capsys.readouterr().out
 
 
 def test_delete_one_fixed_event(tmp_path, type_in, capsys):
