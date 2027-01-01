@@ -7,7 +7,12 @@ from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from auto_schedule.events import make_event, make_one_off
+from auto_schedule.events import (
+    DaySettings,
+    make_day_settings,
+    make_event,
+    make_one_off,
+)
 
 # Inside the project folder, wherever the program is run from.
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "fixed_events.json"
@@ -61,6 +66,25 @@ def load_one_offs(path, week):
 def save_one_offs(events, path, week):
     """Replace the file with these one-off events, marked as belonging to week."""
     _write_json({"week": week, "events": [asdict(event) for event in events]}, path)
+
+
+def load_settings(path):
+    """The saved day start and end, or the defaults if nothing has been saved."""
+    path = Path(path)
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            raise ValueError("expected a day start and a day end")
+        return make_day_settings(**record)
+    except FileNotFoundError:
+        return DaySettings()
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        raise StorageError(f"Couldn't read {path}: {error}") from error
+
+
+def save_settings(settings, path):
+    """Replace the settings file with these settings."""
+    _write_json(asdict(settings), path)
 
 
 def save_events(events, path=DEFAULT_PATH):

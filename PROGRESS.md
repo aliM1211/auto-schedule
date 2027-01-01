@@ -1,37 +1,22 @@
 # Progress
 
 ## Status
-Merged into `main`: M1-M6, S1 (clash check), S4-S6 (change and delete),
-multi-day fixed events, alternative timetables (M4) and one-off events (M6,
-saved for the current week only, overnight allowed). 220 tests pass
-(29 Dec 2026). I'm on `main`, clean, nothing uncommitted.
+Merged into `main`: M1-M6, S1, S4-S6, multi-day fixed events, alternative
+timetables and one-off events (saved for the current week only).
+S3 (your day start/end) is built on `feature/day-settings`; 256 tests pass
+(1 Jan 2027). Not yet committed or pushed (PROGRESS.md was committed alone).
 
 Menu: 1 fixed, 2 flexible, 3 one-off, 4 generate, 5 change/delete,
-6 delete all, 7 quit. Run with `python -m auto_schedule`.
+6 delete all, 7 set day start/end, 8 quit. Run with `python -m auto_schedule`.
 
 ## In progress
-S3 (set your own day start/end) is planned but no code written yet. Waiting for
-the OK and two answers (below), then branch `feature/day-settings`.
-
-Proposed plan: new menu option for day start and end (Enter keeps the current
-value; defaults 07:00 and 22:00), saved in `data/settings.json`; the scheduler
-only places flexible events inside that range (45-minute gaps still apply).
-Fixed and one-off events outside the day still show and still block time.
-Touches events.py (check), storage.py (load/save settings), scheduler.py
-(`DAY_START`/`DAY_END` become passed-in values with those defaults), cli.py,
-and tests. Suggested menu: add it as 7 and make quit 8, so the numbers of the
-options already in use don't change (or a tidier order with a bigger renumber).
-
-Questions to answer:
-1. Should "delete all events" also reset day start/end? (I suggested no: it is
-   a setting, not an event.)
-2. Is a minimum day length of one hour fine?
+S3: try it (option 7, set 20:00-23:00, generate), then commit, push, merge.
+Then S2, then S7 (plans were given; ask for a fresh OK before each).
 
 ## Remaining for v1 (suggested order, one branch each)
-1. S3: set your own day start/end (see above).
-2. S2: say by how much time the week is over when events don't fit.
-3. S7: more than one preferred time window per flexible event.
-4. C5: export the timetable as a .ics file (for Google Calendar / phone).
+1. S2: say by how much time the week is over when events don't fit.
+2. S7: more than one preferred time window per flexible event.
+3. C5: export the timetable as a .ics file (for Google Calendar / phone).
 Then: polish and a real-week trial.
 
 ## To do later

@@ -1,5 +1,24 @@
 # Learning log
 
+## 1 Jan 2027: your day start and end (S3)
+**Built:** menu option 7 sets when your day starts and ends (default 07:00 to
+22:00, at least one hour long). It is saved in `data/settings.json`. The
+scheduler only places flexible events inside that range. Fixed and one-off
+events outside it still show in the grid and still block time. "Delete all
+events" leaves the setting alone because it is a setting, not an event.
+
+**Concepts:**
+- A constant that used to be global (`DAY_START`, `DAY_END`) becomes a value
+  passed down through the functions, with the old numbers as the default, so
+  existing tests and code kept working
+- A small frozen dataclass (`DaySettings`) with defaults, plus a `make_` function
+  that re-checks values read from a file
+- Reusing the atomic save (`_write_json`) for a third kind of file
+- Shadowing: a name like `day` meaning two things in one function (a day's
+  name and the day's start/end) is confusing, so one was renamed
+
+**Found hard / asked about:** (add yours)
+
 ## 29 Dec 2026: one-off events (M6)
 **Built:** menu option 3 adds an event for this week only (e.g. a work shift).
 If the end time is earlier than the start, it runs past midnight into the next

@@ -17,6 +17,7 @@ DAYS = (
     "Sunday",
 )
 MIN_DURATION_MINUTES = 5
+MIN_DAY_MINUTES = 60  # the shortest day you can set
 LAST_MINUTE = 23 * 60 + 59
 
 # Exactly HH:MM, from 00:00 to 23:59.
@@ -65,6 +66,14 @@ class OneOffEvent:
     day: str
     start: str
     end: str
+
+
+@dataclass(frozen=True)
+class DaySettings:
+    """The part of each day the program may place flexible events in."""
+
+    day_start: str = "07:00"
+    day_end: str = "22:00"
 
 
 def check_name(text):
@@ -198,6 +207,34 @@ def make_event(name, day, start, end):
     start = check_start(start)
     end = check_end(end, start)
     return FixedEvent(name, day, start, end)
+
+
+def check_day_start(text):
+    start = check_time(text)
+    # A later start would leave less than MIN_DAY_MINUTES before 23:59.
+    if to_minutes(start) > LAST_MINUTE - MIN_DAY_MINUTES:
+        raise ValueError(
+            f"Your day must be at least {MIN_DAY_MINUTES // 60} hour long, "
+            f"so the latest start is {to_time(LAST_MINUTE - MIN_DAY_MINUTES)}."
+        )
+    return start
+
+
+def check_day_end(text, start):
+    end = check_time(text)
+    if to_minutes(end) - to_minutes(start) < MIN_DAY_MINUTES:
+        raise ValueError(
+            f"Your day must be at least {MIN_DAY_MINUTES // 60} hour long, so the "
+            f"end time must be {to_time(to_minutes(start) + MIN_DAY_MINUTES)} or later."
+        )
+    return end
+
+
+def make_day_settings(day_start, day_end):
+    """Check both times and build DaySettings."""
+    day_start = check_day_start(day_start)
+    day_end = check_day_end(day_end, day_start)
+    return DaySettings(day_start, day_end)
 
 
 def is_overnight(event):

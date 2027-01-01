@@ -1,7 +1,11 @@
 import pytest
 
 from auto_schedule.events import (
+    DaySettings,
     FixedEvent,
+    check_day_end,
+    check_day_start,
+    make_day_settings,
     OneOffEvent,
     check_one_off_end,
     is_overnight,
@@ -282,3 +286,35 @@ def test_no_clash_when_events_only_touch():
     event = make_one_off("Shift", "Monday", "22:00", "06:00")
     touching = make_event("Lab", "Tuesday", "06:00", "08:00")
     assert one_off_clashes(event, [touching], []) == []
+
+
+# Your day: the part of each day flexible events may go in
+
+
+@pytest.mark.parametrize("text", ["08:00", " 00:00 ", "22:59"])
+def test_day_start_accepted(text):
+    assert check_day_start(text) == text.strip()
+
+
+@pytest.mark.parametrize("text", ["23:00", "23:59", "8am", "25:00", ""])
+def test_day_start_refused(text):
+    with pytest.raises(ValueError):
+        check_day_start(text)
+
+
+@pytest.mark.parametrize("end", ["09:00", "23:59", "22:30"])
+def test_day_end_accepted(end):
+    assert check_day_end(end, "08:00") == end
+
+
+@pytest.mark.parametrize("end", ["08:00", "08:59", "07:00", "10pm", "24:00"])
+def test_day_end_refused(end):
+    with pytest.raises(ValueError):
+        check_day_end(end, "08:00")
+
+
+def test_make_day_settings_and_defaults():
+    assert make_day_settings(" 08:00 ", "23:30") == DaySettings("08:00", "23:30")
+    assert DaySettings() == DaySettings("07:00", "22:00")
+    with pytest.raises(ValueError):
+        make_day_settings("08:00", "08:30")
