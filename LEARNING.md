@@ -1,5 +1,26 @@
 # Learning log
 
+## 1 Jan 2027: how much the week is over (S2)
+**Built:** when events don't all fit, the report says how much time couldn't be
+placed for each event and in total, e.g. "Gym: placed 2 of 3 times (1 h couldn't
+be placed)" and "The week is over by 1 h in total." Each event also gets the
+specific reason and a fix that matches it: its preferred time is outside your
+day, it is longer than your day (or the part of its preferred time inside your
+day), or the days it may use are full. Nothing is saved and there is no new menu
+option.
+
+**Concepts:**
+- `divmod(minutes, 60)` to split minutes into hours and minutes
+- Adding up a total while looping (`over += ...`)
+- A function that returns a reason code plus data (`shortfall_reason`), with the
+  wording kept in `cli.py`, so the logic and the text stay separate
+- Dead code: a reason that validation already prevents (a preferred time shorter
+  than the event) can never happen, so I removed it and its tests
+- Wording honestly: "couldn't be placed" rather than "free time missing", since
+  gaps and preferred windows can stop events fitting even with spare minutes
+
+**Found hard / asked about:** (add yours)
+
 ## 1 Jan 2027: your day start and end (S3)
 **Built:** menu option 7 sets when your day starts and ends (default 07:00 to
 22:00, at least one hour long). It is saved in `data/settings.json`. The
