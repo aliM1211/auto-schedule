@@ -675,3 +675,112 @@ def test_delete_all_leaves_the_day_alone(tmp_path, type_in, capsys):
     type_in("7", "08:00", "20:00", "6", "y", cli.QUIT)
     cli.run(path)
     assert load_settings(tmp_path / "settings.json") == DaySettings("08:00", "20:00")
+
+
+# How much of the week is over (S2)
+
+
+@pytest.mark.parametrize(
+    "minutes, text",
+    [(0, "0 min"), (5, "5 min"), (45, "45 min"), (60, "1 h"), (90, "1 h 30 min"),
+     (120, "2 h"), (1500, "25 h")],
+)  # fmt: skip
+def test_format_minutes(minutes, text):
+    assert cli.format_minutes(minutes) == text
+
+
+def test_report_says_how_much_time_is_over(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    early = make_flexible_event("Early run", 60, 2, "05:00", "06:30")  # can't fit
+    study = make_flexible_event("Study", 90, 1, "05:00", "06:30")  # can't fit
+    save_events([early, study], flexible)
+    type_in("4", "n", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Early run: placed 0 of 2 times (2 h couldn't be placed)" in out
+    assert "Study: placed 0 of 1 times (1 h 30 min couldn't be placed)" in out
+    assert "The week is over by 3 h 30 min in total." in out
+
+
+def test_no_over_by_line_when_everything_fits(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    save_events([make_flexible_event("Gym", 60, 1)], tmp_path / "flexible_events.json")
+    type_in("4", "n", cli.QUIT)
+    cli.run(path)
+    assert "over by" not in capsys.readouterr().out
+
+
+def test_partly_placed_event_counts_only_what_is_missing(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    # Seven days all blocked except Sunday, so only one of three Walks fits.
+    blocked = [make_event("Busy", day, "07:00", "22:00") for day in DAYS[:6]]
+    save_events(blocked, path)
+    save_events([make_flexible_event("Walk", 30, 3)], tmp_path / "flexible_events.json")
+    type_in("4", "n", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Walk: placed 1 of 3 times (1 h couldn't be placed)" in out
+    assert "The week is over by 1 h in total." in out
+
+
+# The report gives the real reason for each event that didn't fit
+
+
+def generate_report(tmp_path, type_in, capsys, *, fixed=(), flexible=(), day=None):
+    """Run the program, optionally set the day, generate, and return the output."""
+    path = tmp_path / "events.json"
+    save_events(list(fixed), path)
+    save_events(list(flexible), tmp_path / "flexible_events.json")
+    answers = ["7", *day] if day else []
+    type_in(*answers, "4", "n", cli.QUIT)
+    cli.run(path)
+    return capsys.readouterr().out
+
+
+def test_reason_outside_your_day(tmp_path, type_in, capsys):
+    early = make_flexible_event("Early run", 60, 2, "05:00", "06:30")
+    out = generate_report(tmp_path, type_in, capsys, flexible=[early])
+    assert "Why: its preferred time (05:00-06:30) is outside your day (07:00-22:00)." in out
+    assert "Fix: Change your day (menu option 7) or its preferred time." in out
+    assert "Try fewer times" not in out
+
+
+def test_reason_follows_the_day_you_set(tmp_path, type_in, capsys):
+    read = make_flexible_event("Read", 30, 1, "20:00", "22:00")
+    out = generate_report(
+        tmp_path, type_in, capsys, flexible=[read], day=["08:00", "18:00"]
+    )
+    assert "is outside your day (08:00-18:00)." in out
+
+
+def test_reason_event_longer_than_your_day(tmp_path, type_in, capsys):
+    study = make_flexible_event("Study", 90, 1)
+    out = generate_report(
+        tmp_path, type_in, capsys, flexible=[study], day=["10:00", "11:00"]
+    )
+    assert "Why: it takes 1 h 30 min, but your day (10:00-11:00) is only 1 h long." in out
+    assert "lengthen your day" in out
+
+
+def test_reason_only_part_of_the_preferred_time_is_in_your_day(tmp_path, type_in, capsys):
+    run = make_flexible_event("Run", 60, 1, "06:30", "07:30")
+    out = generate_report(tmp_path, type_in, capsys, flexible=[run])
+    assert "only 30 min of its preferred time (06:30-07:30) is inside your day" in out
+
+
+def test_reason_no_days_have_room(tmp_path, type_in, capsys):
+    blocked = [make_event("Busy", day, "07:00", "22:00") for day in DAYS[:6]]
+    walk = make_flexible_event("Walk", 30, 3)
+    out = generate_report(tmp_path, type_in, capsys, fixed=blocked, flexible=[walk])
+    assert "no more days have a free 30 min slot" in out
+    assert "once a day" in out
+    assert "let it happen more than once a day" in out
+
+
+def test_reason_no_room_for_an_event_that_may_repeat(tmp_path, type_in, capsys):
+    blocked = [make_event("Busy", day, "07:00", "22:00") for day in DAYS]
+    walk = make_flexible_event("Walk", 30, 3, repeats=True)
+    out = generate_report(tmp_path, type_in, capsys, fixed=blocked, flexible=[walk])
+    assert "there isn't enough free time left" in out
+    assert "more than once a day" not in out

@@ -1,7 +1,7 @@
 import random
 
 from auto_schedule.events import DAYS, make_event, make_flexible_event, to_minutes
-from auto_schedule.scheduler import next_timetable, schedule
+from auto_schedule.scheduler import next_timetable, schedule, shortfall_reason
 
 
 def flex(name, duration, times, **kwargs):
@@ -227,3 +227,40 @@ def test_alternatives_also_stay_inside_the_day():
         for event in result[0]:
             assert "09:00" <= event.start and event.end <= "13:00"
         seen.add(tuple(result[0]))
+
+
+# Why an event couldn't be placed
+
+
+def test_reason_preferred_time_outside_the_day():
+    early = flex("Early run", 60, 1, window_start="05:00", window_end="06:30")
+    assert shortfall_reason(early) == ("outside_day", None)
+
+
+def test_reason_preferred_time_outside_a_shorter_day():
+    evening = flex("Read", 30, 1, window_start="20:00", window_end="22:00")
+    day = (to_minutes("08:00"), to_minutes("18:00"))
+    assert shortfall_reason(evening, day) == ("outside_day", None)
+
+
+def test_reason_event_longer_than_your_day():
+    day = (to_minutes("10:00"), to_minutes("11:00"))
+    assert shortfall_reason(flex("Study", 90, 1), day) == (
+        "too_long",
+        (to_minutes("10:00"), to_minutes("11:00")),
+    )
+
+
+def test_reason_only_part_of_the_preferred_time_is_in_the_day():
+    run = flex("Run", 60, 1, window_start="06:30", window_end="07:30")
+    assert shortfall_reason(run) == (
+        "too_long",
+        (to_minutes("07:00"), to_minutes("07:30")),
+    )
+
+
+def test_reason_days_are_taken():
+    assert shortfall_reason(flex("Gym", 60, 7)) == (
+        "full",
+        (to_minutes("07:00"), to_minutes("22:00")),
+    )

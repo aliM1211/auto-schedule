@@ -1,22 +1,20 @@
 # Progress
 
 ## Status
-Merged into `main`: M1-M6, S1, S4-S6, multi-day fixed events, alternative
-timetables and one-off events (saved for the current week only).
-S3 (your day start/end) is built on `feature/day-settings`; 256 tests pass
-(1 Jan 2027). Not yet committed or pushed (PROGRESS.md was committed alone).
+Merged into `main`: M1-M6, S1, S3-S6, multi-day fixed events, alternative
+timetables, one-off events, day start/end. S2 (how much the week is over) is
+built on `feature/over-by`; 277 tests pass (1 Jan 2027), not yet committed.
 
 Menu: 1 fixed, 2 flexible, 3 one-off, 4 generate, 5 change/delete,
 6 delete all, 7 set day start/end, 8 quit. Run with `python -m auto_schedule`.
 
 ## In progress
-S3: try it (option 7, set 20:00-23:00, generate), then commit, push, merge.
-Then S2, then S7 (plans were given; ask for a fresh OK before each).
+S2: try it (add a flexible event that can't fit, generate, read the reasons), then commit, push,
+merge. Then S7 (plan already given; ask for a fresh OK before coding).
 
 ## Remaining for v1 (suggested order, one branch each)
-1. S2: say by how much time the week is over when events don't fit.
-2. S7: more than one preferred time window per flexible event.
-3. C5: export the timetable as a .ics file (for Google Calendar / phone).
+1. S7: more than one preferred time window per flexible event.
+2. C5: export the timetable as a .ics file (for Google Calendar / phone).
 Then: polish and a real-week trial.
 
 ## To do later

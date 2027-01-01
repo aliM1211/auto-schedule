@@ -31,7 +31,12 @@ from auto_schedule.events import (
     sort_events,
     to_minutes,
 )
-from auto_schedule.scheduler import next_timetable, schedule
+from auto_schedule.scheduler import (
+    BUFFER_MINUTES,
+    next_timetable,
+    schedule,
+    shortfall_reason,
+)
 from auto_schedule.storage import (
     DEFAULT_PATH,
     StorageError,
@@ -327,8 +332,62 @@ def ask_flexible_event(flexible_events, current=None):
     )
 
 
-def print_timetable(events, placed, shortfalls):
-    """Draw the week, and report what didn't fit."""
+def format_minutes(minutes):
+    """90 becomes "1 h 30 min", 120 "2 h" and 45 "45 min"."""
+    hours, rest = divmod(minutes, 60)
+    parts = []
+    if hours:
+        parts.append(f"{hours} h")
+    if rest or not hours:
+        parts.append(f"{rest} min")
+    return " ".join(parts)
+
+
+def explain_shortfall(event, settings):
+    """Two sentences for an event that couldn't be fully placed: why, and a fix."""
+    day = (to_minutes(settings.day_start), to_minutes(settings.day_end))
+    reason, usable = shortfall_reason(event, day)
+    your_day = f"your day ({format_day(settings)})"
+    takes = format_minutes(event.duration)
+    if event.window_start is not None:
+        window = f"{event.window_start}-{event.window_end}"
+
+    if reason == "outside_day":
+        why = f"its preferred time ({window}) is outside {your_day}."
+        fix = "Change your day (menu option 7) or its preferred time."
+    elif reason == "too_long":
+        room = format_minutes(usable[1] - usable[0])
+        if event.window_start is None:
+            why = f"it takes {takes}, but {your_day} is only {room} long."
+            fix = "Make the event shorter, or lengthen your day (menu option 7)."
+        else:
+            # Saved events always have a preferred time at least as long as the
+            # event, so the day must be cutting the preferred time short.
+            why = (
+                f"it takes {takes}, but only {room} of its preferred time "
+                f"({window}) is inside {your_day}."
+            )
+            fix = "Make it shorter, or change its preferred time or your day (menu option 7)."
+    elif event.repeats:
+        why = (
+            "there isn't enough free time left: it is kept "
+            f"{BUFFER_MINUTES} minutes clear of other events."
+        )
+        fix = "Make it happen fewer times or make it shorter."
+    else:
+        why = (
+            f"no more days have a free {takes} slot. It can only happen once a "
+            f"day, and it is kept {BUFFER_MINUTES} minutes clear of other events."
+        )
+        fix = (
+            "Make it happen fewer times, make it shorter, widen its preferred "
+            "time, or let it happen more than once a day."
+        )
+    return why, fix
+
+
+def print_timetable(events, placed, shortfalls, settings=DaySettings()):
+    """Draw the week, and report what didn't fit, why, and how much time that is."""
     width = shutil.get_terminal_size(fallback=(100, 24)).columns
     print()
     print(render_week(events, placed, width=width))
@@ -336,9 +395,18 @@ def print_timetable(events, placed, shortfalls):
         print("\n* marks events the program placed.")
     if shortfalls:
         print("\nSome events didn't fit:")
+        over = 0  # minutes that couldn't be placed, added up
         for event, missing in shortfalls:
-            print(f"  {event.name}: placed {event.times - missing} of {event.times} times")
-        print("Try fewer times, shorter events or a wider preferred time.")
+            left_out = missing * event.duration
+            over += left_out
+            print(
+                f"  {event.name}: placed {event.times - missing} of {event.times} "
+                f"times ({format_minutes(left_out)} couldn't be placed)"
+            )
+            why, fix = explain_shortfall(event, settings)
+            print(f"    Why: {why}")
+            print(f"    Fix: {fix}")
+        print(f"\nThe week is over by {format_minutes(over)} in total.")
 
 
 def show_timetable(events, flexible_events, rng=None, settings=DaySettings()):
@@ -351,7 +419,7 @@ def show_timetable(events, flexible_events, rng=None, settings=DaySettings()):
         rng = random.Random()
     day = (to_minutes(settings.day_start), to_minutes(settings.day_end))
     placed, shortfalls = schedule(events, flexible_events, day=day)
-    print_timetable(events, placed, shortfalls)
+    print_timetable(events, placed, shortfalls, settings)
     if not flexible_events:
         return
     seen = {tuple(placed)}
@@ -362,7 +430,7 @@ def show_timetable(events, flexible_events, rng=None, settings=DaySettings()):
             return
         placed, shortfalls = result
         seen.add(tuple(placed))
-        print_timetable(events, placed, shortfalls)
+        print_timetable(events, placed, shortfalls, settings)
 
 
 def add_or_discard(new_events, events, path):

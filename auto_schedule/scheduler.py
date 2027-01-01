@@ -147,6 +147,23 @@ def schedule(fixed_events, flexible_events, rng=None, day=DEFAULT_DAY):
     return placed, shortfalls
 
 
+def shortfall_reason(event, day=DEFAULT_DAY):
+    """Why an event couldn't be placed, as (reason, usable).
+
+    reason is "outside_day" (its preferred time is outside your day),
+    "too_long" (it is longer than any time it may use) or "full" (the time it
+    may use is long enough, but the days are taken). usable is the longest
+    (start, end) in minutes it may use, or None for "outside_day".
+    """
+    windows = _windows(event, day)
+    if not windows:
+        return "outside_day", None
+    usable = max(windows, key=lambda window: window[1] - window[0])
+    if event.duration > usable[1] - usable[0]:
+        return "too_long", usable
+    return "full", usable
+
+
 def next_timetable(fixed_events, flexible_events, seen, rng, tries=50, day=DEFAULT_DAY):
     """A random valid timetable that isn't in seen, or None if none turns up.
 
