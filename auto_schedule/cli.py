@@ -7,6 +7,7 @@ from pathlib import Path
 from auto_schedule.display import render_week
 from auto_schedule.events import (
     DAYS,
+    MAX_WINDOWS,
     DaySettings,
     all_pieces,
     check_day,
@@ -22,6 +23,7 @@ from auto_schedule.events import (
     check_window_end,
     check_window_start,
     find_clash,
+    find_window_overlap,
     is_overnight,
     make_day_settings,
     make_event,
@@ -112,10 +114,10 @@ def format_event(event):
 
 
 def format_flexible_event(event):
-    if event.window_start is None:
+    if not event.windows:
         when = "any time"
     else:
-        when = f"between {event.window_start} and {event.window_end}"
+        when = "between " + " or ".join(f"{start} and {end}" for start, end in event.windows)
     text = f"{event.name}: {event.duration} min, {event.times}x a week, {when}"
     if event.repeats:
         text += ", can repeat in a day"
@@ -294,6 +296,44 @@ def ask_flexible_name(flexible_events, current_name=None):
             return name
 
 
+def ask_windows(duration, old_windows=()):
+    """Ask for one or more preferred times, as a list of (start, end).
+
+    old_windows are the defaults when changing an event: Enter keeps each one in
+    turn, and answering N to "Another preferred time?" drops the rest.
+    """
+    windows = []
+    while True:
+        number = len(windows)
+        old_start, old_end = old_windows[number] if number < len(old_windows) else (None, None)
+        if number:
+            print(f"Preferred time {number + 1}:")
+        start = ask_field(
+            "Earliest start",
+            "HH:MM, e.g. 07:00",
+            lambda text: check_window_start(text, duration),
+            old_start,
+        )
+        end = ask_field(
+            "Latest finish",
+            "HH:MM, e.g. 12:00",
+            lambda text: check_window_end(text, start, duration),
+            old_end,
+        )
+        overlap = find_window_overlap((start, end), windows)
+        if overlap:
+            print(f"  That overlaps your other preferred time ({overlap[0]}-{overlap[1]}).")
+            continue  # ask for this one again
+        windows.append((start, end))
+        if len(windows) == MAX_WINDOWS:
+            print(f"That's the most preferred times an event can have ({MAX_WINDOWS}).")
+            return windows
+        # When changing an event, offer "Y" for as long as it had more.
+        more = number + 1 < len(old_windows) if old_windows else None
+        if not ask_yes_no("Another preferred time?", more):
+            return windows
+
+
 def ask_flexible_event(flexible_events, current=None):
     """Ask for a flexible event. With current, Enter keeps its current values."""
     others = [event for event in flexible_events if event is not current]
@@ -303,21 +343,11 @@ def ask_flexible_event(flexible_events, current=None):
     )
     times = ask_times(getattr(current, "times", None))
 
-    window_start = window_end = None
-    had_window = None if current is None else current.window_start is not None
+    windows = []
+    old_windows = getattr(current, "windows", ())
+    had_window = None if current is None else bool(old_windows)
     if ask_yes_no("Any preferred time?", had_window):
-        window_start = ask_field(
-            "Earliest start",
-            "HH:MM, e.g. 07:00",
-            lambda text: check_window_start(text, duration),
-            getattr(current, "window_start", None),
-        )
-        window_end = ask_field(
-            "Latest finish",
-            "HH:MM, e.g. 12:00",
-            lambda text: check_window_end(text, window_start, duration),
-            getattr(current, "window_end", None),
-        )
+        windows = ask_windows(duration, old_windows)
 
     if times > len(DAYS):
         repeats = True
@@ -327,9 +357,7 @@ def ask_flexible_event(flexible_events, current=None):
             "Can this happen more than once in a day?", getattr(current, "repeats", None)
         )
 
-    return make_flexible_event(
-        name, duration, times, window_start, window_end, repeats
-    )
+    return make_flexible_event(name, duration, times, repeats=repeats, windows=windows)
 
 
 def format_minutes(minutes):
@@ -349,25 +377,32 @@ def explain_shortfall(event, settings):
     reason, usable = shortfall_reason(event, day)
     your_day = f"your day ({format_day(settings)})"
     takes = format_minutes(event.duration)
-    if event.window_start is not None:
-        window = f"{event.window_start}-{event.window_end}"
+    many = len(event.windows) > 1
+    times_text = ""
+    if event.windows:  # e.g. "06:00-08:00 and 19:00-21:00"
+        times_text = join_days([f"{start}-{end}" for start, end in event.windows])
 
     if reason == "outside_day":
-        why = f"its preferred time ({window}) is outside {your_day}."
-        fix = "Change your day (menu option 7) or its preferred time."
+        if many:
+            why = f"all its preferred times ({times_text}) are outside {your_day}."
+            fix = "Change your day (menu option 7) or its preferred times."
+        else:
+            why = f"its preferred time ({times_text}) is outside {your_day}."
+            fix = "Change your day (menu option 7) or its preferred time."
     elif reason == "too_long":
         room = format_minutes(usable[1] - usable[0])
-        if event.window_start is None:
+        if not event.windows:
             why = f"it takes {takes}, but {your_day} is only {room} long."
             fix = "Make the event shorter, or lengthen your day (menu option 7)."
         else:
-            # Saved events always have a preferred time at least as long as the
-            # event, so the day must be cutting the preferred time short.
-            why = (
-                f"it takes {takes}, but only {room} of its preferred time "
-                f"({window}) is inside {your_day}."
-            )
-            fix = "Make it shorter, or change its preferred time or your day (menu option 7)."
+            # Saved events always have preferred times at least as long as the
+            # event, so the day must be cutting them short.
+            if many:
+                inside = f"the most of any preferred time ({times_text}) inside {your_day} is only {room}"
+            else:
+                inside = f"only {room} of its preferred time ({times_text}) is inside {your_day}"
+            why = f"it takes {takes}, but {inside}."
+            fix = "Make it shorter, or change its preferred times or your day (menu option 7)."
     elif event.repeats:
         why = (
             "there isn't enough free time left: it is kept "

@@ -1,20 +1,22 @@
 # Progress
 
 ## Status
-Merged into `main`: M1-M6, S1, S3-S6, multi-day fixed events, alternative
-timetables, one-off events, day start/end. S2 (how much the week is over) is
-built on `feature/over-by`; 277 tests pass (1 Jan 2027), not yet committed.
+Merged into `main`: M1-M6, S1-S6 and multi-day fixed events, alternative
+timetables, one-off events, day start/end, "how much the week is over" with
+reasons. S7 (several preferred times per flexible event, up to 2) is built on
+`feature/multiple-windows`; 315 tests pass (1 Jan 2027), not yet committed.
+That completes every Should item.
 
 Menu: 1 fixed, 2 flexible, 3 one-off, 4 generate, 5 change/delete,
 6 delete all, 7 set day start/end, 8 quit. Run with `python -m auto_schedule`.
 
 ## In progress
-S2: try it (add a flexible event that can't fit, generate, read the reasons), then commit, push,
-merge. Then S7 (plan already given; ask for a fresh OK before coding).
+S7: try it (add an event with two preferred times, change it, generate), then
+commit, push, merge. Saved flexible events with one preferred time still load
+and are rewritten in the new form the next time they are saved.
 
 ## Remaining for v1 (suggested order, one branch each)
-1. S7: more than one preferred time window per flexible event.
-2. C5: export the timetable as a .ics file (for Google Calendar / phone).
+1. C5: export the timetable as a .ics file (for Google Calendar / phone).
 Then: polish and a real-week trial.
 
 ## To do later

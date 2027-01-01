@@ -1,5 +1,29 @@
 # Learning log
 
+## 1 Jan 2027: several preferred times per flexible event (S7)
+**Built:** a flexible event can have up to 2 preferred times (e.g. 06:00-08:00
+or 19:00-21:00) and the scheduler may use any of them. After the first one the
+program asks "Another preferred time?". Overlapping times are refused. When
+changing an event, Enter keeps each existing time and N drops the rest. The
+"didn't fit" reasons handle one or several times. Files saved with a single
+preferred time still load.
+
+**Concepts:**
+- Replacing two fields (`window_start`, `window_end`) with one tuple of pairs
+  (`windows`), and keeping the old way of calling the function working so the
+  old saved files and most tests didn't need rewriting
+- Two input shapes for one function (`windows=` or the old `window_start=`)
+- Checking a list: each pair on its own, then the pairs against each other
+  (overlap), then putting them in time order
+- A tuple of tuples survives saving to JSON (as lists) and is turned back into
+  tuples by the check on loading
+- A bug the tests caught: `join_days` crashes on an empty list, which is what an
+  event with no preferred time gives it
+- A test that passed for the wrong reason: the answers ran out early, so the
+  program just exited and the file was unchanged. Counting the prompts matters
+
+**Found hard / asked about:** (add yours)
+
 ## 1 Jan 2027: how much the week is over (S2)
 **Built:** when events don't all fit, the report says how much time couldn't be
 placed for each event and in total, e.g. "Gym: placed 2 of 3 times (1 h couldn't

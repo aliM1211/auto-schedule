@@ -32,11 +32,15 @@ class PlacedEvent:
 def _windows(event, day):
     """The (start, end) minutes the event may happen in, within your day."""
     day_start, day_end = day
-    if event.window_start is None:
+    if not event.windows:
         return [day]
-    start = max(day_start, to_minutes(event.window_start))
-    end = min(day_end, to_minutes(event.window_end))
-    return [(start, end)] if start < end else []
+    windows = []
+    for window_start, window_end in event.windows:
+        start = max(day_start, to_minutes(window_start))
+        end = min(day_end, to_minutes(window_end))
+        if start < end:  # the part of this preferred time inside your day
+            windows.append((start, end))
+    return windows
 
 
 def _round_up(minutes):

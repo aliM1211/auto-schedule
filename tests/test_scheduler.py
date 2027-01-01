@@ -116,9 +116,11 @@ def assert_valid(fixed, flexibles, placed):
         start, end = to_minutes(item.start), to_minutes(item.end)
         assert to_minutes("07:00") <= start and end <= to_minutes("22:00")
         assert end - start == event.duration
-        if event.window_start is not None:
-            assert to_minutes(event.window_start) <= start
-            assert end <= to_minutes(event.window_end)
+        if event.windows:  # inside at least one of its preferred times
+            assert any(
+                to_minutes(window_start) <= start and end <= to_minutes(window_end)
+                for window_start, window_end in event.windows
+            )
         per_day[item.day].append((start, end, item.name))
     for items in per_day.values():
         items.sort()
@@ -263,4 +265,61 @@ def test_reason_days_are_taken():
     assert shortfall_reason(flex("Gym", 60, 7)) == (
         "full",
         (to_minutes("07:00"), to_minutes("22:00")),
+    )
+
+
+# Several preferred times: the event may use any of them
+
+
+def test_event_is_placed_in_one_of_its_preferred_times():
+    run = flex("Run", 60, 7, windows=[("06:00", "08:00"), ("19:00", "21:00")])
+    placed, shortfalls = schedule([], [run])
+    assert shortfalls == []
+    for item in placed:
+        assert item.start in ("07:00", "07:15", "19:00", "19:15", "19:30", "19:45", "20:00")
+
+
+def test_second_window_is_used_when_the_first_is_taken():
+    run = flex("Run", 60, 1, windows=[("07:00", "08:00"), ("19:00", "20:00")])
+    morning_busy = [make_event("Class", day, "07:00", "09:00") for day in DAYS]
+    placed, shortfalls = schedule(morning_busy, [run])
+    assert shortfalls == []
+    assert placed[0].start == "19:00"
+
+
+def test_only_the_part_of_each_window_inside_your_day_is_used():
+    run = flex("Run", 30, 1, windows=[("06:00", "08:00"), ("21:00", "23:00")])
+    day = (to_minutes("07:30"), to_minutes("21:30"))
+    placed, _ = schedule([], [run], day=day)
+    assert placed[0].start in ("07:30", "21:00")
+
+
+def test_alternatives_use_every_window():
+    run = flex("Run", 60, 1, windows=[("07:00", "08:00"), ("19:00", "20:00")])
+    rng = random.Random(3)
+    seen = set()
+    starts = set()
+    placed, _ = schedule([], [run])
+    seen.add(tuple(placed))
+    starts.add(placed[0].start)
+    for _ in range(12):
+        result = next_timetable([], [run], seen, rng)
+        if result is None:
+            break
+        seen.add(tuple(result[0]))
+        starts.add(result[0][0].start)
+    assert {"07:00", "19:00"} <= starts
+
+
+def test_reason_all_windows_outside_the_day():
+    run = flex("Run", 60, 1, windows=[("04:00", "05:30"), ("22:30", "23:59")])
+    assert shortfall_reason(run) == ("outside_day", None)
+
+
+def test_reason_uses_the_longest_usable_window():
+    run = flex("Run", 60, 1, windows=[("06:30", "07:30"), ("20:00", "21:30")])
+    day = (to_minutes("07:00"), to_minutes("22:00"))
+    assert shortfall_reason(run, day) == (
+        "full",
+        (to_minutes("20:00"), to_minutes("21:30")),
     )
