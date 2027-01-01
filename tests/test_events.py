@@ -2,6 +2,7 @@ import pytest
 
 from auto_schedule.events import (
     DaySettings,
+    MAX_WINDOWS,
     FixedEvent,
     check_day_end,
     check_day_start,
@@ -24,6 +25,7 @@ from auto_schedule.events import (
     check_window_end,
     check_window_start,
     find_clash,
+    find_window_overlap,
     sort_events,
     to_minutes,
     to_time,
@@ -318,3 +320,73 @@ def test_make_day_settings_and_defaults():
     assert DaySettings() == DaySettings("07:00", "22:00")
     with pytest.raises(ValueError):
         make_day_settings("08:00", "08:30")
+
+
+# Several preferred times for one flexible event (S7)
+
+MORNING = ("06:00", "08:00")
+EVENING = ("19:00", "21:00")
+
+
+def test_flexible_event_with_two_windows_is_kept_in_time_order():
+    event = make_flexible_event("Run", 60, 3, windows=[EVENING, MORNING])
+    assert event.windows == (MORNING, EVENING)
+
+
+def test_single_window_keyword_form_still_works():
+    a = make_flexible_event("Run", 60, 3, "06:00", "08:00")
+    b = make_flexible_event("Run", 60, 3, windows=[MORNING])
+    assert a == b
+    assert a.windows == (MORNING,)
+
+
+def test_no_windows_means_any_time():
+    assert make_flexible_event("Run", 60, 3).windows == ()
+    assert make_flexible_event("Run", 60, 3, windows=[]).windows == ()
+
+
+def test_windows_can_be_lists_as_read_from_a_file():
+    event = make_flexible_event("Run", 60, 3, windows=[["06:00", "08:00"]])
+    assert event.windows == (MORNING,)
+
+
+@pytest.mark.parametrize(
+    "windows",
+    [
+        [("06:00", "08:00"), ("07:00", "09:00")],  # overlap
+        [("06:00", "08:00"), ("06:00", "08:00")],  # the same twice
+        [("06:00", "10:00"), ("07:00", "08:30")],  # one inside the other
+        [("06:00", "06:30")],  # too short for 60 minutes
+        [("06:00",)],  # no end
+        ["06:00-08:00"],  # not a pair
+        "06:00",  # not a list
+        [("06:00", "08:00")] * 5,  # more than the limit
+        [("6am", "8am")],
+    ],
+)
+def test_bad_windows_refused(windows):
+    with pytest.raises(ValueError):
+        make_flexible_event("Run", 60, 3, windows=windows)
+
+
+def test_windows_that_only_touch_are_allowed():
+    event = make_flexible_event("Run", 60, 3, windows=[("06:00", "08:00"), ("08:00", "10:00")])
+    assert len(event.windows) == 2
+
+
+def test_two_windows_is_the_most():
+    assert MAX_WINDOWS == 2
+    assert len(make_flexible_event("Run", 60, 3, windows=[MORNING, EVENING]).windows) == 2
+    with pytest.raises(ValueError, match="at most 2"):
+        make_flexible_event("Run", 60, 3, windows=[MORNING, EVENING, ("12:00", "14:00")])
+
+
+def test_cant_give_both_kinds_of_window():
+    with pytest.raises(ValueError):
+        make_flexible_event("Run", 60, 3, "06:00", "08:00", windows=[EVENING])
+
+
+def test_find_window_overlap():
+    assert find_window_overlap(("07:00", "09:00"), [MORNING, EVENING]) == MORNING
+    assert find_window_overlap(("08:00", "19:00"), [MORNING, EVENING]) is None
+    assert find_window_overlap(("08:00", "19:00"), []) is None

@@ -113,7 +113,12 @@ def test_add_flexible_event_then_reload(tmp_path, type_in, capsys):
     path = tmp_path / "events.json"
     flexible = tmp_path / "flexible_events.json"
     # 08:00 is too short a window for 90 minutes, so 08:30 is asked for.
-    type_in("y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30", "n", "a", cli.QUIT)
+    type_in(
+        "y", "2", "Gym", "90", "3", "y", "07:00", "08:00", "08:30",  # 08:00 is too early
+        "n",  # no other preferred time
+        "n",  # can't repeat in a day
+        "a", cli.QUIT,
+    )  # fmt: skip
     assert cli.run(path) == 0
     assert load_events(flexible, make_flexible_event) == [
         make_flexible_event("Gym", 90, 3, "07:00", "08:30")
@@ -426,8 +431,8 @@ def test_discarding_a_change_keeps_the_event(tmp_path, type_in):
 
 def test_change_a_flexible_event(tmp_path, type_in, capsys):
     path, flexible = saved_files(tmp_path, flexible=[GYM])
-    # name, duration, times, preferred time? y, from, to, repeats, then save
-    type_in("5", "1", "c", "", "90", "3", "y", "07:00", "09:00", "", "s", cli.QUIT)
+    # name, duration, times, preferred time? y, from, to, another? n, repeats, save
+    type_in("5", "1", "c", "", "90", "3", "y", "07:00", "09:00", "n", "", "s", cli.QUIT)
     cli.run(path)
     assert load_events(flexible, make_flexible_event) == [
         make_flexible_event("Gym", 90, 3, "07:00", "09:00")
@@ -438,7 +443,8 @@ def test_change_a_flexible_event(tmp_path, type_in, capsys):
 def test_enter_keeps_every_flexible_value(tmp_path, type_in):
     gym = make_flexible_event("Gym", 60, 2, "07:00", "09:00", True)
     path, flexible = saved_files(tmp_path, flexible=[gym])
-    type_in("5", "1", "c", *[""] * 7, "s", cli.QUIT)
+    # name, duration, times, preferred time?, from, to, another?, repeats
+    type_in("5", "1", "c", *[""] * 8, "s", cli.QUIT)
     cli.run(path)
     assert load_events(flexible, make_flexible_event) == [gym]
 
@@ -784,3 +790,108 @@ def test_reason_no_room_for_an_event_that_may_repeat(tmp_path, type_in, capsys):
     out = generate_report(tmp_path, type_in, capsys, fixed=blocked, flexible=[walk])
     assert "there isn't enough free time left" in out
     assert "more than once a day" not in out
+
+
+# Several preferred times (S7)
+
+RUN = make_flexible_event("Run", 60, 3, windows=[("06:00", "08:00"), ("19:00", "21:00")])
+
+
+def test_add_a_flexible_event_with_two_preferred_times(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    type_in(
+        "y", "2", "Run", "60", "3",
+        "y", "06:00", "08:00",  # first preferred time
+        "y", "19:00", "21:00",  # another one (two is the most, so no more questions)
+        "n",  # can't repeat in a day
+        "a", cli.QUIT,
+    )  # fmt: skip
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [RUN]
+    assert "Run: 60 min, 3x a week, between 06:00 and 08:00 or 19:00 and 21:00" in (
+        capsys.readouterr().out
+    )
+
+
+def test_overlapping_preferred_time_is_asked_again(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    type_in(
+        "y", "2", "Run", "60", "3",
+        "y", "06:00", "08:00", "y",
+        "07:00", "09:00",  # overlaps the first, so refused
+        "19:00", "21:00",
+        "n", "a", cli.QUIT,
+    )  # fmt: skip
+    cli.run(path)
+    assert "That overlaps your other preferred time (06:00-08:00)." in capsys.readouterr().out
+    assert load_events(flexible, make_flexible_event) == [RUN]
+
+
+def test_two_preferred_times_is_the_limit(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    flexible = tmp_path / "flexible_events.json"
+    type_in(
+        "y", "2", "Run", "60", "3", "y",
+        "06:00", "08:00", "y",
+        "19:00", "21:00",  # the second: no "another?" question follows
+        "n", "a", cli.QUIT,
+    )  # fmt: skip
+    cli.run(path)
+    assert "the most preferred times an event can have (2)" in capsys.readouterr().out
+    assert len(load_events(flexible, make_flexible_event)[0].windows) == 2
+
+
+def test_enter_keeps_both_preferred_times(tmp_path, type_in):
+    path, flexible = saved_files(tmp_path, flexible=[RUN])
+    # name, duration, times, preferred time?, from, to, another? (Y), from, to, repeats
+    type_in("5", "1", "c", *[""] * 10, "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [RUN]
+
+
+def test_answering_n_drops_the_later_preferred_times(tmp_path, type_in):
+    path, flexible = saved_files(tmp_path, flexible=[RUN])
+    type_in("5", "1", "c", "", "", "", "", "", "", "n", "", "s", cli.QUIT)
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [
+        make_flexible_event("Run", 60, 3, "06:00", "08:00")
+    ]
+
+
+def test_a_preferred_time_can_be_added_when_changing(tmp_path, type_in):
+    one = make_flexible_event("Run", 60, 3, "06:00", "08:00")
+    path, flexible = saved_files(tmp_path, flexible=[one])
+    type_in(
+        "5", "1", "c", "", "", "", "", "", "",
+        "y",  # another one, though it only had one
+        "19:00", "21:00", "", "s", cli.QUIT,
+    )  # fmt: skip
+    cli.run(path)
+    assert load_events(flexible, make_flexible_event) == [RUN]
+
+
+def test_report_when_every_preferred_time_is_outside_your_day(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    night = make_flexible_event(
+        "Night run", 60, 2, windows=[("03:00", "05:00"), ("22:30", "23:59")]
+    )
+    save_events([night], tmp_path / "flexible_events.json")
+    type_in("4", "n", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "all its preferred times (03:00-05:00 and 22:30-23:59) are outside your day" in out
+
+
+def test_report_when_the_day_cuts_the_preferred_times_short(tmp_path, type_in, capsys):
+    path = tmp_path / "events.json"
+    run = make_flexible_event("Run", 60, 1, windows=[("06:30", "07:30"), ("21:30", "22:30")])
+    save_events([run], tmp_path / "flexible_events.json")
+    type_in("4", "n", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert (
+        "the most of any preferred time (06:30-07:30 and 21:30-22:30) "
+        "inside your day (07:00-22:00) is only 30 min"
+    ) in out

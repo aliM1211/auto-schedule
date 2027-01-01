@@ -18,6 +18,7 @@ DAYS = (
 )
 MIN_DURATION_MINUTES = 5
 MIN_DAY_MINUTES = 60  # the shortest day you can set
+MAX_WINDOWS = 2  # preferred times for one flexible event
 LAST_MINUTE = 23 * 60 + 59
 
 # Exactly HH:MM, from 00:00 to 23:59.
@@ -49,8 +50,9 @@ class FlexibleEvent:
     name: str
     duration: int  # minutes
     times: int  # per week
-    window_start: str | None = None  # None means no preferred time
-    window_end: str | None = None
+    # Preferred times as (start, end) pairs, in time order and never overlapping.
+    # Empty means any time in your day.
+    windows: tuple = ()
     repeats: bool = False  # may happen more than once a day
 
 
@@ -294,24 +296,63 @@ def one_off_clashes(event, fixed_events, other_one_offs):
     return clashes
 
 
+def find_window_overlap(window, others):
+    """The first window in others that overlaps window, or None.
+
+    Windows that only touch (one ends as the other starts) don't overlap.
+    """
+    start, end = window
+    for other_start, other_end in others:
+        if to_minutes(start) < to_minutes(other_end) and to_minutes(other_start) < to_minutes(end):
+            return (other_start, other_end)
+    return None
+
+
+def check_windows(windows, duration):
+    """Check every preferred time and return them as a tuple, in time order."""
+    if not isinstance(windows, (list, tuple)):
+        raise ValueError("windows must be a list of start and end times.")
+    if len(windows) > MAX_WINDOWS:
+        raise ValueError(f"An event can have at most {MAX_WINDOWS} preferred times.")
+    checked = []
+    for window in windows:
+        if not isinstance(window, (list, tuple)) or len(window) != 2:
+            raise ValueError("Each preferred time needs a start and an end.")
+        start = check_window_start(window[0], duration)
+        end = check_window_end(window[1], start, duration)
+        overlap = find_window_overlap((start, end), checked)
+        if overlap:
+            raise ValueError(
+                f"The preferred time {start}-{end} overlaps {overlap[0]}-{overlap[1]}."
+            )
+        checked.append((start, end))
+    return tuple(sorted(checked, key=lambda window: to_minutes(window[0])))
+
+
 def make_flexible_event(
-    name, duration, times, window_start=None, window_end=None, repeats=False
+    name, duration, times, window_start=None, window_end=None, repeats=False, windows=None
 ):
-    """Check all the values and build a FlexibleEvent."""
+    """Check all the values and build a FlexibleEvent.
+
+    Give the preferred times as windows, a list of (start, end) pairs. For an
+    event with one, window_start and window_end also work.
+    """
     name = check_name(name)
     # str() so that a number like 1.5 in the file is rejected, not rounded.
     duration = check_duration(str(duration))
     times = check_times(str(times))
-    if (window_start is None) != (window_end is None):
-        raise ValueError("A time window needs both a start and an end.")
-    if window_start is not None:
-        window_start = check_window_start(window_start, duration)
-        window_end = check_window_end(window_end, window_start, duration)
+    if windows is not None and (window_start is not None or window_end is not None):
+        raise ValueError("Give the preferred times as windows, or as a start and an end.")
+    if windows is None:
+        if (window_start is None) != (window_end is None):
+            raise ValueError("A time window needs both a start and an end.")
+        windows = [] if window_start is None else [(window_start, window_end)]
+    windows = check_windows(windows, duration)
     if not isinstance(repeats, bool):
         raise ValueError("repeats must be true or false.")
     if times > len(DAYS) and not repeats:
         raise ValueError(f"{times} times a week has to repeat within a day.")
-    return FlexibleEvent(name, duration, times, window_start, window_end, repeats)
+    return FlexibleEvent(name, duration, times, windows, repeats)
 
 
 def find_clash(new, existing):

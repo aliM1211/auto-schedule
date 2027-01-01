@@ -3,7 +3,12 @@ from datetime import date
 import pytest
 
 from auto_schedule import storage
-from auto_schedule.events import DaySettings, make_event, make_one_off
+from auto_schedule.events import (
+    DaySettings,
+    make_event,
+    make_flexible_event,
+    make_one_off,
+)
 from auto_schedule.storage import (
     StorageError,
     current_week,
@@ -146,3 +151,50 @@ def test_damaged_settings_file_raises(tmp_path, content):
     path.write_text(content, encoding="utf-8")
     with pytest.raises(StorageError):
         load_settings(path)
+
+
+# Saved flexible events with one or several preferred times
+
+
+def test_flexible_event_with_several_windows_round_trips(tmp_path):
+    path = tmp_path / "flexible.json"
+    run = make_flexible_event("Run", 60, 3, windows=[("06:00", "08:00"), ("19:00", "21:00")])
+    save_events([run], path)
+    assert load_events(path, make_flexible_event) == [run]
+
+
+def test_old_single_window_file_still_loads(tmp_path):
+    # Files saved before several windows were allowed used these two keys.
+    path = tmp_path / "flexible.json"
+    path.write_text(
+        '[{"name": "Gym", "duration": 60, "times": 2, '
+        '"window_start": "07:00", "window_end": "09:00", "repeats": false},'
+        ' {"name": "Walk", "duration": 30, "times": 3, '
+        '"window_start": null, "window_end": null, "repeats": false}]',
+        encoding="utf-8",
+    )
+    gym, walk = load_events(path, make_flexible_event)
+    assert gym.windows == (("07:00", "09:00"),)
+    assert walk.windows == ()
+
+
+@pytest.mark.parametrize(
+    "windows",
+    [
+        '[["06:00", "08:00"], ["07:00", "09:00"]]',  # overlap
+        '[["06:00"]]',
+        '["06:00"]',
+        '"06:00"',
+        '[[6, 8]]',
+    ],
+)
+def test_damaged_windows_in_a_file_raise(tmp_path, windows):
+    path = tmp_path / "flexible.json"
+    path.write_text(
+        '[{"name": "Run", "duration": 60, "times": 2, "windows": '
+        + windows
+        + ', "repeats": false}]',
+        encoding="utf-8",
+    )
+    with pytest.raises(StorageError):
+        load_events(path, make_flexible_event)
