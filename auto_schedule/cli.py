@@ -7,8 +7,11 @@ from pathlib import Path
 from auto_schedule.display import render_week
 from auto_schedule.events import (
     DAYS,
+    DaySettings,
     all_pieces,
     check_day,
+    check_day_end,
+    check_day_start,
     check_days,
     check_duration,
     check_end,
@@ -20,11 +23,13 @@ from auto_schedule.events import (
     check_window_start,
     find_clash,
     is_overnight,
+    make_day_settings,
     make_event,
     make_flexible_event,
     make_one_off,
     one_off_clashes,
     sort_events,
+    to_minutes,
 )
 from auto_schedule.scheduler import next_timetable, schedule
 from auto_schedule.storage import (
@@ -33,12 +38,14 @@ from auto_schedule.storage import (
     current_week,
     load_events,
     load_one_offs,
+    load_settings,
     save_events,
     save_one_offs,
+    save_settings,
 )
 
 
-QUIT = "7"  # the menu key for quitting; the tests use this too
+QUIT = "8"  # the menu key for quitting; the tests use this too
 
 
 def ask(prompt, check, default=None):
@@ -253,6 +260,23 @@ def add_one_off(event, one_offs, save_week):
     print("Saved for this week.")
 
 
+def format_day(settings):
+    return f"{settings.day_start}-{settings.day_end}"
+
+
+def ask_day_settings(current):
+    """Ask for the start and end of your day; Enter keeps the current values."""
+    print(f"\nYour day is {format_day(current)}. Flexible events only go inside it.")
+    start = ask_field("Day start", "HH:MM, e.g. 07:00", check_day_start, current.day_start)
+    end = ask_field(
+        "Day end",
+        "HH:MM, e.g. 22:00",
+        lambda text: check_day_end(text, start),
+        current.day_end,
+    )
+    return make_day_settings(start, end)
+
+
 def ask_flexible_name(flexible_events, current_name=None):
     """A name for a flexible event; asks first if the name is already taken."""
     taken = {event.name.casefold() for event in flexible_events}
@@ -317,20 +341,22 @@ def print_timetable(events, placed, shortfalls):
         print("Try fewer times, shorter events or a wider preferred time.")
 
 
-def show_timetable(events, flexible_events, rng=None):
+def show_timetable(events, flexible_events, rng=None, settings=DaySettings()):
     """Show the timetable, then keep showing different ones while asked.
 
-    Answering N is accepting the timetable on screen.
+    Answering N is accepting the timetable on screen. Events are only placed
+    inside the day set in settings.
     """
     if rng is None:
         rng = random.Random()
-    placed, shortfalls = schedule(events, flexible_events)
+    day = (to_minutes(settings.day_start), to_minutes(settings.day_end))
+    placed, shortfalls = schedule(events, flexible_events, day=day)
     print_timetable(events, placed, shortfalls)
     if not flexible_events:
         return
     seen = {tuple(placed)}
     while ask_yes_no("Another timetable?"):
-        result = next_timetable(events, flexible_events, seen, rng)
+        result = next_timetable(events, flexible_events, seen, rng, day=day)
         if result is None:
             print("I couldn't find another different timetable.")
             return
@@ -467,7 +493,8 @@ def delete_everything(
     print("All events deleted.")
 
 
-def main_loop(path, flexible_path, one_off_path, today=None):
+def main_loop(path, flexible_path, one_off_path, settings_path, today=None):
+    settings = load_settings(settings_path)
     events = load_events(path)
     flexible_events = load_events(flexible_path, make_flexible_event)
     week = current_week(today)
@@ -491,9 +518,10 @@ def main_loop(path, flexible_path, one_off_path, today=None):
         print("4. Generate timetable (fits your flexible events around your fixed ones)")
         print("5. Change or delete one event")
         print("6. Delete all events")
-        print("7. Quit")
+        print(f"7. Set your day start and end (now {format_day(settings)})")
+        print("8. Quit")
         choice = ask_choice(
-            "Choose (1/2/3/4/5/6/7): ", ("1", "2", "3", "4", "5", "6", "7")
+            "Choose (1/2/3/4/5/6/7/8): ", ("1", "2", "3", "4", "5", "6", "7", "8")
         )
         if choice == QUIT:
             return
@@ -515,21 +543,37 @@ def main_loop(path, flexible_path, one_off_path, today=None):
                 continue
             add_one_off(event, one_offs, save_week)
         elif choice == "4":
-            show_timetable(events + all_pieces(one_offs), flexible_events)
+            show_timetable(events + all_pieces(one_offs), flexible_events, settings=settings)
             continue
         elif choice == "5":
             change_or_delete_one(
                 events, flexible_events, one_offs, path, flexible_path, save_week
             )
-        else:
+        elif choice == "6":
             delete_everything(
                 events, flexible_events, one_offs, path, flexible_path, save_week
             )
             continue
+        else:
+            new_settings = ask_day_settings(settings)
+            try:
+                save_settings(new_settings, settings_path)
+            except OSError as error:
+                print(f"Couldn't save, so your day wasn't changed: {error}")
+                continue
+            settings = new_settings
+            print(f"Your day is now {format_day(settings)}.")
+            continue
         show_events(events, flexible_events, one_offs)
 
 
-def run(path=DEFAULT_PATH, flexible_path=None, one_off_path=None, today=None):
+def run(
+    path=DEFAULT_PATH,
+    flexible_path=None,
+    one_off_path=None,
+    settings_path=None,
+    today=None,
+):
     """Run the program and return its exit code (0 means success).
 
     today is only for tests, to pretend it is a different date.
@@ -539,8 +583,10 @@ def run(path=DEFAULT_PATH, flexible_path=None, one_off_path=None, today=None):
         flexible_path = Path(path).with_name("flexible_events.json")
     if one_off_path is None:
         one_off_path = Path(path).with_name("one_off_events.json")
+    if settings_path is None:
+        settings_path = Path(path).with_name("settings.json")
     try:
-        main_loop(path, flexible_path, one_off_path, today)
+        main_loop(path, flexible_path, one_off_path, settings_path, today)
     except StorageError as error:
         print(error)
         print("Fix or move that file, then run the program again. It was not changed.")

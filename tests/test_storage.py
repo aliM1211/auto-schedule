@@ -3,14 +3,16 @@ from datetime import date
 import pytest
 
 from auto_schedule import storage
-from auto_schedule.events import make_event, make_one_off
+from auto_schedule.events import DaySettings, make_event, make_one_off
 from auto_schedule.storage import (
     StorageError,
     current_week,
     load_events,
     load_one_offs,
+    load_settings,
     save_events,
     save_one_offs,
+    save_settings,
 )
 
 # tmp_path is a pytest feature: a fresh empty folder for each test.
@@ -113,3 +115,34 @@ def test_damaged_one_off_file_raises(tmp_path, content):
     path.write_text(content, encoding="utf-8")
     with pytest.raises(StorageError):
         load_one_offs(path, "2026-12-28")
+
+
+# The day start and end
+
+
+def test_no_settings_file_gives_the_default_day(tmp_path):
+    assert load_settings(tmp_path / "none.json") == DaySettings("07:00", "22:00")
+
+
+def test_save_then_load_settings(tmp_path):
+    path = tmp_path / "settings.json"
+    save_settings(DaySettings("08:30", "23:30"), path)
+    assert load_settings(path) == DaySettings("08:30", "23:30")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "[]",
+        '{"day_start": "08:00"}',
+        '{"day_start": "08:00", "day_end": "08:10"}',
+        '{"day_start": 8, "day_end": 22}',
+        '{"day_start": "08:00", "day_end": "22:00", "extra": 1}',
+    ],
+)
+def test_damaged_settings_file_raises(tmp_path, content):
+    path = tmp_path / "settings.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(StorageError):
+        load_settings(path)

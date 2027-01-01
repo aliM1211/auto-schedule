@@ -10,9 +10,11 @@ from dataclasses import dataclass
 
 from auto_schedule.events import DAYS, to_minutes, to_time
 
-# Your day, until the user can set it themselves.
+# The default day. The user can set their own; it is passed around as a
+# (start, end) pair of minutes called `day`.
 DAY_START = to_minutes("07:00")
 DAY_END = to_minutes("22:00")
+DEFAULT_DAY = (DAY_START, DAY_END)
 BUFFER_MINUTES = 45  # gap between a flexible event and any other event
 ROUND_TO = 15  # start times are on the quarter hour
 
@@ -27,12 +29,13 @@ class PlacedEvent:
     end: str
 
 
-def _windows(event):
+def _windows(event, day):
     """The (start, end) minutes the event may happen in, within your day."""
+    day_start, day_end = day
     if event.window_start is None:
-        return [(DAY_START, DAY_END)]
-    start = max(DAY_START, to_minutes(event.window_start))
-    end = min(DAY_END, to_minutes(event.window_end))
+        return [day]
+    start = max(day_start, to_minutes(event.window_start))
+    end = min(day_end, to_minutes(event.window_end))
     return [(start, end)] if start < end else []
 
 
@@ -60,61 +63,63 @@ def _valid_starts(busy, window, duration):
     return starts
 
 
-def _free_minutes(busy):
+def _free_minutes(busy, day):
     """How much of your day is not taken, counting overlaps once."""
+    day_start, day_end = day
     taken = 0
-    last_end = DAY_START
+    last_end = day_start
     for start, end in sorted(busy):
-        start, end = max(start, last_end), min(end, DAY_END)
+        start, end = max(start, last_end), min(end, day_end)
         if end > start:
             taken += end - start
             last_end = end
-    return (DAY_END - DAY_START) - taken
+    return (day_end - day_start) - taken
 
 
-def _place(event, busy, days_used, rng=None):
+def _place(event, busy, days_used, day, rng=None):
     """The (day, start) for one occurrence of the event, or None.
 
     Without rng: the day with the most free time, at its earliest slot. With
     rng: a random day (more free time makes a day likelier) and a random start
     anywhere in the event's span.
     """
-    options = []  # (day, every valid start that day)
-    for day in DAYS:
-        if day in days_used and not event.repeats:
+    options = []  # (day name, every valid start that day)
+    for name in DAYS:
+        if name in days_used and not event.repeats:
             continue
         starts = [
             start
-            for window in _windows(event)
-            for start in _valid_starts(busy[day], window, event.duration)
+            for window in _windows(event, day)
+            for start in _valid_starts(busy[name], window, event.duration)
         ]
         if starts:
-            options.append((day, starts))
+            options.append((name, starts))
     if not options:
         return None
 
     if rng is None:
-        day, starts = min(
-            options, key=lambda o: (-_free_minutes(busy[o[0]]), DAYS.index(o[0]))
+        name, starts = min(
+            options, key=lambda o: (-_free_minutes(busy[o[0]], day), DAYS.index(o[0]))
         )
-        return day, min(starts)
-    weights = [max(_free_minutes(busy[day]), 1) for day, _ in options]
-    day, starts = rng.choices(options, weights=weights)[0]
-    return day, rng.choice(starts)
+        return name, min(starts)
+    weights = [max(_free_minutes(busy[name], day), 1) for name, _ in options]
+    name, starts = rng.choices(options, weights=weights)[0]
+    return name, rng.choice(starts)
 
 
-def _difficulty(event):
+def _difficulty(event, day):
     """Pickiest first: narrowest window, then longest, then most often."""
-    window_minutes = sum(end - start for start, end in _windows(event))
+    window_minutes = sum(end - start for start, end in _windows(event, day))
     return (window_minutes, -event.duration, -event.times)
 
 
-def schedule(fixed_events, flexible_events, rng=None):
+def schedule(fixed_events, flexible_events, rng=None, day=DEFAULT_DAY):
     """Place every flexible event around the fixed ones.
 
     Returns (placed, shortfalls). placed is a list of PlacedEvent. shortfalls
     lists (event, missing) for events that couldn't all be placed. Pass a
-    random.Random as rng for a random (but still valid) timetable.
+    random.Random as rng for a random (but still valid) timetable. Events are
+    only placed inside day, a (start, end) pair of minutes.
     """
     busy = {day: [] for day in DAYS}
     for event in fixed_events:
@@ -122,19 +127,19 @@ def schedule(fixed_events, flexible_events, rng=None):
 
     placed = []
     shortfalls = []
-    for event in sorted(flexible_events, key=_difficulty):
+    for event in sorted(flexible_events, key=lambda e: _difficulty(e, day)):
         days_used = set()
         missing = 0
         for _ in range(event.times):
-            spot = _place(event, busy, days_used, rng)
+            spot = _place(event, busy, days_used, day, rng)
             if spot is None:
                 missing += 1
                 continue
-            day, start = spot
+            name, start = spot
             end = start + event.duration
-            busy[day].append((start, end))
-            days_used.add(day)
-            placed.append(PlacedEvent(event.name, day, to_time(start), to_time(end)))
+            busy[name].append((start, end))
+            days_used.add(name)
+            placed.append(PlacedEvent(event.name, name, to_time(start), to_time(end)))
         if missing:
             shortfalls.append((event, missing))
 
@@ -142,17 +147,17 @@ def schedule(fixed_events, flexible_events, rng=None):
     return placed, shortfalls
 
 
-def next_timetable(fixed_events, flexible_events, seen, rng, tries=50):
+def next_timetable(fixed_events, flexible_events, seen, rng, tries=50, day=DEFAULT_DAY):
     """A random valid timetable that isn't in seen, or None if none turns up.
 
     seen holds tuple(placed) for each timetable already shown. A new timetable
     must place at least as many events as the standard one, so "different"
     never means "worse".
     """
-    _, baseline = schedule(fixed_events, flexible_events)
+    _, baseline = schedule(fixed_events, flexible_events, day=day)
     allowed_missing = sum(missing for _, missing in baseline)
     for _ in range(tries):
-        placed, shortfalls = schedule(fixed_events, flexible_events, rng)
+        placed, shortfalls = schedule(fixed_events, flexible_events, rng, day)
         if sum(missing for _, missing in shortfalls) > allowed_missing:
             continue
         if tuple(placed) in seen:

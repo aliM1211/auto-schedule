@@ -6,13 +6,14 @@ import pytest
 from auto_schedule import cli
 from auto_schedule.events import (
     DAYS,
+    DaySettings,
     all_pieces,
     make_event,
     make_flexible_event,
     make_one_off,
 )
 from auto_schedule.scheduler import schedule
-from auto_schedule.storage import load_events, save_events
+from auto_schedule.storage import load_events, load_settings, save_events
 
 
 @pytest.fixture
@@ -536,7 +537,7 @@ def test_one_off_appears_in_the_timetable(tmp_path, type_in, capsys):
     path, _ = saved_files(tmp_path, fixed=[MATHS])
     type_in("3", "Cover shift", "friday", "13:00", "15:00", "a", "4", cli.QUIT)
     cli.run(path)
-    grid = capsys.readouterr().out.split("7. Quit")[-2]  # between the last two menus
+    grid = capsys.readouterr().out.split("8. Quit")[-2]  # between the last two menus
     assert "Cover" in grid
 
 
@@ -610,3 +611,67 @@ def test_delete_all_also_clears_one_offs(tmp_path, type_in, capsys):
     type_in("n")  # nothing left in the file either
     cli.run(path)
     assert "No saved events." in capsys.readouterr().out
+
+
+# Setting the start and end of your day (menu 7)
+
+
+def test_day_can_be_set_and_is_saved(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+    type_in("7", "08:30", "23:30", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Your day is now 08:30-23:30." in out
+    assert load_settings(tmp_path / "settings.json") == DaySettings("08:30", "23:30")
+
+    type_in(cli.QUIT)  # the next run offers the saved day
+    cli.run(path)
+    assert "(now 08:30-23:30)" in capsys.readouterr().out
+
+
+def test_enter_keeps_the_current_day(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+    type_in("7", "", "", cli.QUIT)
+    cli.run(path)
+    assert "Your day is now 07:00-22:00." in capsys.readouterr().out
+
+
+def test_bad_day_times_are_asked_again(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+    type_in("7", "8am", "08:00", "08:30", "10:00", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "Leave off am/pm" in out
+    assert "at least 1 hour long" in out
+    assert "Your day is now 08:00-10:00." in out
+
+
+def test_timetable_stays_inside_the_day(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, flexible=[make_flexible_event("Gym", 60, 7)])
+    type_in("7", "20:00", "23:00", "4", "n", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    grid = out.split("8. Quit")[-2]
+    assert "19:00" not in grid  # nothing before the day starts
+    assert "20:00" in grid
+
+
+def test_failed_save_keeps_the_old_day(tmp_path, type_in, capsys, monkeypatch):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+
+    def crash(*args):
+        raise OSError("disk problem")
+
+    monkeypatch.setattr(cli, "save_settings", crash)
+    type_in("7", "08:00", "20:00", "7", "", "", cli.QUIT)
+    cli.run(path)
+    out = capsys.readouterr().out
+    assert "your day wasn't changed" in out
+    assert "(now 07:00-22:00)" in out
+
+
+def test_delete_all_leaves_the_day_alone(tmp_path, type_in, capsys):
+    path, _ = saved_files(tmp_path, fixed=[MATHS])
+    type_in("7", "08:00", "20:00", "6", "y", cli.QUIT)
+    cli.run(path)
+    assert load_settings(tmp_path / "settings.json") == DaySettings("08:00", "20:00")

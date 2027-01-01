@@ -177,3 +177,53 @@ def test_results_are_in_week_order():
     placed, _ = schedule([], [flex("Gym", 60, 3), flex("Reading", 30, 3)])
     keys = [(DAYS.index(p.day), p.start) for p in placed]
     assert keys == sorted(keys)
+
+
+# Your day can be set: nothing is placed outside it
+
+
+def test_events_stay_inside_a_shorter_day():
+    day = (to_minutes("10:00"), to_minutes("12:00"))
+    placed, shortfalls = schedule([], [make_flexible_event("Gym", 60, 7)], day=day)
+    assert len(placed) == 7
+    assert not shortfalls
+    for event in placed:
+        assert "10:00" <= event.start and event.end <= "12:00"
+
+
+def test_a_later_day_moves_events_later():
+    day = (to_minutes("20:00"), to_minutes("23:30"))
+    placed, _ = schedule([], [make_flexible_event("Gym", 60, 1)], day=day)
+    assert placed[0].start == "20:00"
+    assert placed[0].end <= "23:30"
+
+
+def test_event_longer_than_the_day_is_not_placed():
+    day = (to_minutes("10:00"), to_minutes("11:00"))
+    placed, shortfalls = schedule([], [make_flexible_event("Study", 90, 2)], day=day)
+    assert placed == []
+    assert shortfalls[0][1] == 2
+
+
+def test_fixed_events_outside_the_day_still_block_time():
+    # Work runs 06:00-09:00 on Monday, so with a 07:00 day start and 45 minutes'
+    # gap, Monday's earliest start is 09:45.
+    work = make_event("Work", "Monday", "06:00", "09:00")
+    day = (to_minutes("07:00"), to_minutes("12:00"))
+    placed, _ = schedule([work], [make_flexible_event("Gym", 60, 7)], day=day)
+    monday = [event for event in placed if event.day == "Monday"]
+    assert monday and monday[0].start == "09:45"
+
+
+def test_alternatives_also_stay_inside_the_day():
+    day = (to_minutes("09:00"), to_minutes("13:00"))
+    flexible = [make_flexible_event("Gym", 60, 3)]
+    rng = random.Random(1)
+    placed, shortfalls = schedule([], flexible, day=day)
+    seen = {tuple(placed)}
+    for _ in range(5):
+        result = next_timetable([], flexible, seen, rng, day=day)
+        assert result is not None
+        for event in result[0]:
+            assert "09:00" <= event.start and event.end <= "13:00"
+        seen.add(tuple(result[0]))
