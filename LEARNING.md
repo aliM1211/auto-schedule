@@ -1,5 +1,22 @@
 # Learning log
 
+## 2 Jan 2027: grid experiments (nothing kept)
+**What happened:** I wanted each box's start and end to line up with the time
+axis. I tried two designs: (1) write the start time in the box's top line and the
+end time in its bottom line, and (2) make every line a moment in time (15 or 5
+minutes apart) so boxes are exactly proportional. Both worked and were tested,
+but (1) didn't look good and (2) made the grid tall. I went back to the original
+(exact times inside the box). The phone view will come from the .ics export (C5).
+
+**Concepts:**
+- Trying a design on screen is the quickest way to decide about it; a mock-up
+  in words is not the same as seeing it
+- Not committing until you are happy meant undoing was one command
+  (`git checkout -- file`), and nothing needed reverting in history
+- Trade-offs between accuracy (exact alignment) and readability (height, looks)
+
+**Found hard / asked about:** (add yours)
+
 ## 1 Jan 2027: several preferred times per flexible event (S7)
 **Built:** a flexible event can have up to 2 preferred times (e.g. 06:00-08:00
 or 19:00-21:00) and the scheduler may use any of them. After the first one the
